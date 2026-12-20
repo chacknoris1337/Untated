@@ -5,46 +5,71 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Parkour Builder</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: Arial, Helvetica, sans-serif; user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f6f2e7; color: #222; font-family: "Comic Sans MS", "Segoe Print", "Bradley Hand", cursive; user-select: none; }
   canvas { display: block; }
-  #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; text-shadow: 0 1px 3px #000; }
-  #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; }
-  #info { position: absolute; top: 12px; left: 12px; background: rgba(0,0,0,.45); padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5; }
-  #tutor { position: absolute; top: 80px; left: 12px; width: 300px; background: rgba(0,0,0,.6); padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.45; border-left: 4px solid #ffd54a; display: none; }
-  #timer { position: absolute; top: 12px; right: 12px; font-size: 22px; background: rgba(0,0,0,.45); padding: 8px 14px; border-radius: 8px; font-variant-numeric: tabular-nums; }
-  #blockInfo { position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); font-size: 15px; background: rgba(0,0,0,.45); padding: 6px 12px; border-radius: 6px; display: none; }
-  #msg { position: absolute; top: 28%; left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: bold; text-align: center; transition: opacity .4s; white-space: nowrap; }
-  #tools { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
-  .slot { width: 130px; padding: 8px; background: rgba(0,0,0,.5); border: 2px solid #555; border-radius: 8px; text-align: center; font-size: 14px; }
-  .slot.active { border-color: #ffd54a; background: rgba(255,213,74,.25); }
-  #panel { position: absolute; bottom: 12px; left: 12px; background: rgba(0,0,0,.55); padding: 10px 12px; border-radius: 8px; font-size: 13px; color: #fff; min-width: 290px; }
-  #panel .title { font-weight: bold; margin-bottom: 4px; }
-  #panel .sub { font-weight: bold; margin-top: 6px; color: #ffd54a; }
+  /* бумага с зернистостью карандаша */
+  #paper { position: fixed; inset: 0; pointer-events: none; opacity: .55; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.45  0 0 0 0 0.42  0 0 0 0 0.38  0 0 0 0.35 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+  #dmg { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(200,30,30,.6) 100%); }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  .card { position: absolute; background: #fffdf6; border: 2px solid #2b2b2b; border-radius: 10px 14px 12px 16px; box-shadow: 3px 4px 0 #2b2b2b; padding: 8px 12px; }
+  #info { top: 12px; left: 12px; font-size: 14px; line-height: 1.4; }
+  #timer { top: 12px; right: 12px; font-size: 22px; font-variant-numeric: tabular-nums; }
+  #hearts { top: 10px; left: 50%; transform: translateX(-50%); font-size: 30px; color: #d62828; letter-spacing: 6px; padding: 2px 16px; }
+  #hearts .lost { color: #c9c2b0; }
+  #hearts.hit { animation: shake .35s; }
+  #blockInfo { top: 70px; left: 50%; transform: translateX(-50%); font-size: 14px; display: none; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3px 0 0 -3px; background: #2b2b2b; border-radius: 50%; }
+  #msg { position: absolute; top: 26%; left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: bold; text-align: center; white-space: nowrap; color: #1a1a1a; transition: opacity .35s; }
+  #msg.show { animation: pop .35s ease-out; }
+  /* диалог туториала — отдельная панель снизу */
+  #tutor { bottom: 74px; left: 50%; transform: translateX(-50%); width: min(640px, 92vw); border-left: 8px solid #ffd54a; padding: 10px 16px 12px; display: none; }
+  #tutor .speaker { font-size: 12px; text-transform: uppercase; color: #777; letter-spacing: 1px; }
+  #tutorTitle { font-weight: bold; font-size: 18px; }
+  #tutorText { font-size: 15px; min-height: 44px; margin-top: 4px; line-height: 1.4; }
+  #tutor .bar { height: 10px; border: 2px solid #2b2b2b; border-radius: 6px; margin-top: 8px; overflow: hidden; background: #fff; }
+  #tutor .bar i { display: block; height: 100%; width: 0; background: #ffd54a; transition: width .4s; }
+  #tools { bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; padding: 6px; }
+  .slot { position: relative; width: 130px; padding: 6px; border: 2px solid #2b2b2b; border-radius: 8px; text-align: center; font-size: 14px; background: #fff; }
+  .slot.active { background: #ffe27a; transform: translateY(-3px); }
+  #panel { bottom: 14px; left: 12px; font-size: 13px; min-width: 280px; }
+  #panel .title { font-weight: bold; margin-bottom: 4px; font-size: 15px; }
+  #panel .sub { font-weight: bold; margin-top: 6px; color: #b07d00; }
   #panel .row { display: flex; align-items: center; gap: 8px; line-height: 1.9; }
   #panel .keys { display: inline-flex; gap: 3px; min-width: 110px; }
-  #panel i { font-style: normal; font-family: monospace; background: #2b2b2b; border: 1px solid #777; border-bottom-width: 3px; border-radius: 4px; padding: 1px 6px; min-width: 18px; text-align: center; }
-  #panel i.pressed { background: #ffd54a; color: #000; border-bottom-width: 1px; transform: translateY(2px); }
-  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.65); color: #fff; pointer-events: auto; cursor: pointer; }
-  #start .box { max-width: 640px; padding: 24px 28px; background: rgba(20,20,30,.9); border-radius: 12px; line-height: 1.6; }
-  #start h1 { margin: 0 0 8px; font-size: 26px; }
-  #start kbd { background: #333; border-radius: 4px; padding: 1px 6px; border: 1px solid #666; font-family: monospace; }
+  #panel i { font-style: normal; font-family: monospace; background: #fff; border: 2px solid #2b2b2b; border-bottom-width: 4px; border-radius: 5px; padding: 0 6px; min-width: 18px; text-align: center; }
+  #panel i.pressed { background: #ffd54a; border-bottom-width: 2px; transform: translateY(2px); }
+  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(246,242,231,.92); pointer-events: auto; cursor: pointer; }
+  #start .card { position: static; max-width: 640px; padding: 24px 28px; line-height: 1.6; }
+  #start h1 { margin: 0 0 8px; font-size: 28px; }
+  #start kbd { background: #fff; border: 2px solid #2b2b2b; border-radius: 5px; padding: 0 6px; font-family: monospace; }
+  @keyframes pop { 0% { transform: translate(-50%, 0) scale(.7); } 60% { transform: translate(-50%, 0) scale(1.08); } 100% { transform: translate(-50%, 0) scale(1); } }
+  @keyframes shake { 0%,100% { transform: translate(-50%,0) rotate(0); } 25% { transform: translate(-50%,0) rotate(-6deg); } 75% { transform: translate(-50%,0) rotate(6deg); } }
 </style>
 </head>
 <body>
 <canvas id="game"></canvas>
+<div id="paper"></div>
+<div id="dmg"></div>
 
 <div id="hud">
-  <div id="info">
+  <div id="info" class="card">
     <b>Parkour Builder</b><br>
     <span id="levelName"></span>
   </div>
-  <div id="tutor"></div>
-  <div id="timer">0.00 c</div>
+  <div id="hearts" class="card"></div>
+  <div id="timer" class="card">0.00 c</div>
+  <div id="blockInfo" class="card"></div>
   <div id="crosshair"></div>
   <div id="msg"></div>
-  <div id="blockInfo"></div>
+  <div id="tutor" class="card">
+    <div class="speaker">Наставник</div>
+    <div id="tutorTitle"></div>
+    <div id="tutorText"></div>
+    <div class="bar"><i id="tutorBar"></i></div>
+  </div>
   <div id="tools"></div>
-  <div id="panel">
+  <div id="panel" class="card">
     <div class="title">Управление</div>
     <div class="row"><span class="keys"><i data-code="KeyW">W</i><i data-code="KeyA">A</i><i data-code="KeyS">S</i><i data-code="KeyD">D</i></span> ходьба</div>
     <div class="row"><span class="keys"><i data-code="ShiftLeft">Shift</i></span> бег</div>
@@ -58,7 +83,7 @@
 </div>
 
 <div id="start">
-  <div class="box">
+  <div class="card">
     <h1>Parkour Builder</h1>
     <div id="startText">Кликните, чтобы начать. Esc — пауза.</div>
     <p>
@@ -67,6 +92,7 @@
       <kbd>F</kbd> — рывок &nbsp; <kbd>C</kbd> / <kbd>V</kbd> — сальто назад / вперёд<br>
       <kbd>1</kbd> Кулаки &nbsp; <kbd>2</kbd> Блокер &nbsp; <kbd>3</kbd> Удалитель<br>
       <kbd>ЛКМ</kbd> — действие инструмента &nbsp; <kbd>Q</kbd>/<kbd>E</kbd> — тип блока<br>
+      У вас 3 сердца. Враги и пули отнимают сердце и отбрасывают вас.<br>
       <kbd>R</kbd> — рестарт уровня &nbsp; <kbd>Esc</kbd> — пауза
     </p>
   </div>
@@ -88,19 +114,73 @@ if (!THREE) throw new Error('three.js не загрузился ни с одно
 
 const V3 = THREE.Vector3;
 
-// ================= Мультяшный стиль =================
-// Ступенчатое освещение (3 тона)
-const toonGrad = new THREE.DataTexture(new Uint8Array([90, 170, 255]), 3, 1, THREE.RedFormat);
-toonGrad.minFilter = THREE.NearestFilter;
-toonGrad.magFilter = THREE.NearestFilter;
-toonGrad.needsUpdate = true;
+// ================= Графика: карандашный рисунок =================
+const PAPER = new THREE.Color(0xf6f2e7);
+const LIGHT_DIR = new V3(0.4, 1.0, 0.3).normalize();
 
-function toon(params) {
-  return new THREE.MeshToonMaterial({ gradientMap: toonGrad, ...params });
+// Заливка: мягкий цвет бумаги + штриховка в тенях (диагонали карандаша)
+const pencilVS = `
+  varying vec3 vN;
+  void main() {
+    vN = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+  }`;
+const pencilFS = `
+  uniform vec3 uColor;
+  uniform vec3 uPaper;
+  uniform vec3 uLight;
+  varying vec3 vN;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  void main() {
+    vec3 n = normalize(vN);
+    float d = dot(n, normalize(uLight)) * 0.5 + 0.5;
+    vec2 p = gl_FragCoord.xy;
+    float g = hash(floor(p / 2.0));
+    float h1 = abs(fract((p.x + p.y) / 5.0) - 0.5);
+    float h2 = abs(fract((p.x - p.y) / 5.0) - 0.5);
+    vec3 base = mix(uPaper, uColor, 0.8);
+    float s = 1.0;
+    if (d < 0.8 && h1 < 0.14) s *= 0.82;
+    if (d < 0.6 && h2 < 0.14) s *= 0.76;
+    if (d < 0.4 && h1 < 0.3) s *= 0.7;
+    if (d < 0.2) s *= 0.82;
+    gl_FragColor = vec4(base * s * (0.95 + 0.07 * g), 1.0);
+  }`;
+
+function pencil(p = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(p.color ?? 0xffffff) },
+      uPaper: { value: PAPER },
+      uLight: { value: LIGHT_DIR },
+    },
+    vertexShader: pencilVS,
+    fragmentShader: pencilFS,
+  });
 }
 
-// Контур: вывернутая копия меша (BackSide)
-const outlineMat = new THREE.MeshBasicMaterial({ color: 0x111111, side: THREE.BackSide });
+// Контур: увеличенная копия (BackSide) с дрожанием линии и штриховым обрывом
+const inkVS = `
+  void main() {
+    float a = fract(sin(dot(position, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+    float b = fract(sin(dot(position, vec3(269.5, 183.3, 91.7))) * 43758.5453);
+    vec3 p = position + (vec3(a, b, a * b) - 0.5) * 0.025;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  }`;
+const inkFS = `
+  uniform vec3 uInk;
+  void main() {
+    float k = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    if (k < 0.1) discard;
+    gl_FragColor = vec4(uInk, 1.0);
+  }`;
+const outlineMat = new THREE.ShaderMaterial({
+  uniforms: { uInk: { value: new THREE.Color(0x2b2b2b) } },
+  vertexShader: inkVS,
+  fragmentShader: inkFS,
+  side: THREE.BackSide,
+});
+
 function addOutline(root, t = 0.06) {
   const meshes = [];
   root.traverse(o => { if (o.isMesh && !o.userData.isOutline) meshes.push(o); });
@@ -110,7 +190,7 @@ function addOutline(root, t = 0.06) {
     const ol = new THREE.Mesh(m.geometry, outlineMat);
     ol.scale.set((sx + 2 * t) / sx, (sy + 2 * t) / sy, (sz + 2 * t) / sz);
     ol.userData.isOutline = true;
-    ol.raycast = () => {};       // контур не перехватывает луч
+    ol.raycast = () => {};
     ol.castShadow = false;
     ol.receiveShadow = false;
     m.add(ol);
@@ -128,6 +208,7 @@ const CFG = {
   playerW: 0.6, playerH: 1.8, eye: 1.6,
   reach: 7, punchReach: 2.4, fallLimit: -12, stepUp: 0.55,
   mouseSens: 0.0022,
+  maxHp: 3, invulTime: 1.0,
 };
 
 const BLOCKS = [
@@ -146,36 +227,35 @@ const ENEMY_DEFS = {
   strelok: { name: 'Стрелок', hp: 2, w: 0.7, h: 1.4, sw: 1.07, sh: 1.6 },
 };
 
-// Цвета: обычные объекты — оттенки серого, особые — цветные
+// Цвета: обычные объекты — серые карандашные, особые — цветные
 const G = 0xc4c4c4, G2 = 0xb4b4b4, GS = 0x8c8c8c;
-const RED = 0xff6b6b, GREEN = 0x4cd964, PURPLE = 0x9b7bff;
+const RED = 0xff6b6b, GREEN = 0x4cd964;
 
 // ================= Уровни =================
-// Боксы: [minX, minY, minZ, maxX, maxY, maxZ, цвет]
 const TUTORIAL = {
   name: 'Туториал — Основы',
   spawn: { x: 0, y: 0, z: 2, yaw: 0 },
   boxes: [
-    [-4, -1, -4,   4, 0,   4, G],     // старт
-    [-3, -1, -12,  3, 0,  -8, G],     // прыжок через провал
-    [-3, -1, -22,  3, 0, -17, G2],    // площадка для рывка (провал 5)
-    [-3, -1, -27,  3, 0, -24, G],     // сальто
-    [-3, -1, -32,  3, 0, -29, G2],    // площадка перед шахтой
-    [-2, -1, -40, -1, 2, -32, RED],   // шахта: левая стена
-    [ 1, -1, -40,  2, 2, -32, RED],   // шахта: правая стена
-    [-3, -1, -44,  3, 2, -40, G],     // верх шахты (Блокер здесь)
-    [-3, -1, -56,  3, 2, -53, G2],    // площадка Q — провал 9, нужен мост
-    [-4, -1, -66,  4, 2, -60, G],     // арена Чувака
-    [-4, -1, -74,  4, 2, -70, G2],    // площадка Клякс
-    [-4, -1, -82,  4, 2, -78, G],     // площадка Стрелка
-    [-2, -1, -80,  2, 3, -79, GS],    // укрытие
-    [-4, -1, -90,  4, 2, -86, GREEN], // финиш туториала
+    [-4, -1, -4,   4, 0,   4, G],
+    [-3, -1, -12,  3, 0,  -8, G],
+    [-3, -1, -22,  3, 0, -17, G2],
+    [-3, -1, -27,  3, 0, -24, G],
+    [-3, -1, -32,  3, 0, -29, G2],
+    [-2, -1, -40, -1, 2, -32, RED],
+    [ 1, -1, -40,  2, 2, -32, RED],
+    [-3, -1, -44,  3, 2, -40, G],
+    [-3, -1, -56,  3, 2, -53, G2],
+    [-4, -1, -66,  4, 2, -60, G],
+    [-4, -1, -74,  4, 2, -70, G2],
+    [-4, -1, -82,  4, 2, -78, G],
+    [-2, -1, -80,  2, 3, -79, GS],
+    [-4, -1, -90,  4, 2, -86, GREEN],
   ],
   finish: { minX: -4, maxX: 4, minZ: -90, maxZ: -86, minY: 1.5 },
   zones: { Q: { minX: -3, maxX: 3, minZ: -56, maxZ: -53, minY: 1.5 } },
   pickups: [
-    { tool: 1, x: 0, y: 2, z: -42 },    // Блокер
-    { tool: 2, x: 0, y: 2, z: -54.5 },  // Удалитель
+    { tool: 1, x: 0, y: 2, z: -42 },
+    { tool: 2, x: 0, y: 2, z: -54.5 },
   ],
   enemies: [
     { type: 'chuvak',  x: 0,   y: 2, z: -63, patrol: [-2.5, 2.5] },
@@ -191,9 +271,9 @@ const TUTORIAL = {
     { title: 'Блокер', text: 'Подберите синий Блокер на платформе — он появится в панели (клавиша 2).', done: () => owned.has(1) },
     { title: 'Строительство', text: 'Блокер (2) + ЛКМ ставит блок на грань, на которую смотрите. Постройте мост через провал.', done: () => stats.zones.has('Q') },
     { title: 'Удалитель', text: 'Подберите оранжевый Удалитель (клавиша 3). ЛКМ удаляет построенный блок.', done: () => stats.blocksRemoved > 0 },
-    { title: 'Кулаки и Чувак', text: 'Кулаки (1) + ЛКМ — удар. Победите Чувака. Он толкает, но не убивает.', done: () => stats.kills.has('chuvak') },
-    { title: 'Клякса', text: 'Клякса прыгает на вас — её шип убивает. Бейте её сбоку или прыгните ей на спину.', done: () => stats.kills.has('kliaksa') },
-    { title: 'Стрелок', text: 'Стрелок стреляет пулями. Прячьтесь за укрытием и подходите ближе.', done: () => stats.kills.has('strelok') },
+    { title: 'Кулаки и Чувак', text: 'Кулаки (1) + ЛКМ — удар. Чувак толкает и бьёт: −1 сердце, но побеждается одним ударом.', done: () => stats.kills.has('chuvak') },
+    { title: 'Клякса', text: 'Клякса прыгает на вас: шип отнимает сердце. Бейте её сбоку или прыгните ей на спину — подбросит.', done: () => stats.kills.has('kliaksa') },
+    { title: 'Стрелок', text: 'Стрелок стреляет: пуля отнимает сердце. Прячьтесь за укрытием и подходите ближе.', done: () => stats.kills.has('strelok') },
     { title: 'Финиш', text: 'Доберитесь до зелёного финиша — впереди Уровень 1!', done: () => false },
   ],
 };
@@ -202,23 +282,22 @@ const LEVEL1 = {
   name: 'Уровень 1 — Разминка',
   spawn: { x: 0, y: 0, z: 2, yaw: 0 },
   boxes: [
-    [-4, -1, -4,   4, 0,   4, G],     // старт
-    [-3, -1, -12,  3, 0,  -8, G],     // прыжок через разрыв
-    [-3, -1, -16,  3, 1, -14, G2],    // ступень вверх
-    [-2, -1, -24, -1, 4.5, -16, RED], // шахта: левая стена
-    [ 1, -1, -24,  2, 4.5, -16, RED], // шахта: правая стена
-    [-3, -1, -28,  3, 5,  -24, G],    // площадка наверху шахты
-    [-3, -1, -34,  3, 5,  -31, G2],   // прыжок с разбега
-    [-1, -1, -40,  1, 6,  -37, G],    // узкая колонна
-    [-6, -1, -50,  6, 6,  -42, G2],   // большая площадка
-    [-4, -1, -54,  4, 5,  -52, G],    // спуск
-    [-2, -1, -58,  2, 6,  -56, G2],   // подъём
-    [-2, -1, -64,  2, 6,  -61, G],    // прыжок на платформу
-    [-10,-1, -70, -6, 7,  -66, G],    // уход влево
-    [-16,-1, -74,-12, 7,  -70, G2],   // дальше влево
-    [-22,-1, -78,-18, 8,  -74, RED],  // высокий выступ
-    [-30,-1, -88,-16, 8,  -80, GREEN],// финишная зона
-    // высокие колонны по сторонам трассы
+    [-4, -1, -4,   4, 0,   4, G],
+    [-3, -1, -12,  3, 0,  -8, G],
+    [-3, -1, -16,  3, 1, -14, G2],
+    [-2, -1, -24, -1, 4.5, -16, RED],
+    [ 1, -1, -24,  2, 4.5, -16, RED],
+    [-3, -1, -28,  3, 5,  -24, G],
+    [-3, -1, -34,  3, 5,  -31, G2],
+    [-1, -1, -40,  1, 6,  -37, G],
+    [-6, -1, -50,  6, 6,  -42, G2],
+    [-4, -1, -54,  4, 5,  -52, G],
+    [-2, -1, -58,  2, 6,  -56, G2],
+    [-2, -1, -64,  2, 6,  -61, G],
+    [-10,-1, -70, -6, 7,  -66, G],
+    [-16,-1, -74,-12, 7,  -70, G2],
+    [-22,-1, -78,-18, 8,  -74, RED],
+    [-30,-1, -88,-16, 8,  -80, GREEN],
     [ 8,-1, -66, 10, 10, -64, GS],
     [-26,-1, -62,-24, 12, -60, GS],
   ],
@@ -242,29 +321,19 @@ const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
-renderer.shadowMap.enabled = true;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xf0f0f0);
-scene.fog = new THREE.Fog(0xf0f0f0, 70, 200);
+scene.background = PAPER.clone();
+scene.fog = new THREE.Fog(PAPER.clone(), 80, 220);
 
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 400);
 scene.add(camera);
 
-scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 0.9));
-const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-sun.position.set(30, 60, -50);
-sun.target.position.set(0, 0, -50);
-sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
-Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, far: 250 });
-scene.add(sun, sun.target);
-
 const worldGroup = new THREE.Group();
 scene.add(worldGroup);
 
-{ // облака (декор)
-  const cloudMat = toon({ color: 0xffffff, emissive: 0x222222 });
+{ // облака (карандашные контуры)
+  const cloudMat = pencil({ color: 0xffffff });
   for (let i = 0; i < 25; i++) {
     const c = new THREE.Mesh(new THREE.BoxGeometry(8 + Math.random() * 10, 2, 6 + Math.random() * 6), cloudMat);
     const a = Math.random() * Math.PI * 2, r = 120 + Math.random() * 60;
@@ -275,13 +344,8 @@ scene.add(worldGroup);
 }
 
 function makeBox(x0, y0, z0, x1, y1, z1, color) {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0),
-    toon({ color })
-  );
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), pencil({ color }));
   mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
   addOutline(mesh);
   return mesh;
 }
@@ -289,16 +353,16 @@ function makeBox(x0, y0, z0, x1, y1, z1, color) {
 function disposeObj(obj) {
   obj.traverse(o => {
     if (o.geometry) o.geometry.dispose();
-    if (o.material) o.material.dispose();
+    if (o.material && o.material.dispose) o.material.dispose();
   });
 }
 
 // ================= Мир: уровень, построенные блоки =================
 const levelSolids = [];
 const levelMeshes = [];
-let levelObjs = [];                 // всё, что надо убрать при смене уровня
+let levelObjs = [];
 
-const built = new Map();            // key "x,y,z" -> { obj, box, solid, group, kind }
+const built = new Map();   // key "x,y,z" -> { obj, box, solid, group, kind, pop }
 let solids = [];
 let ladders = [];
 let targets = [];
@@ -317,18 +381,15 @@ function rebuildLists() {
 
 function makeLadder(c, n) {
   const g = new THREE.Group();
-  const mat = toon({ color: 0xd9c24a });
+  const mat = pencil({ color: 0xd9c24a });
   const alongZ = Math.abs(n.x) > 0.5;
   g.position.set(c.x + 0.5 - n.x * 0.42, c.y + 0.5, c.z + 0.5 - n.z * 0.42);
   const add = (w, h, d, px, py, pz) => {
     const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
     m.position.set(px, py, pz);
-    m.castShadow = true;
     g.add(m);
   };
-  for (const s of [-0.38, 0.38]) {
-    alongZ ? add(0.08, 1, 0.08, 0, 0, s) : add(0.08, 1, 0.08, s, 0, 0);
-  }
+  for (const s of [-0.38, 0.38]) alongZ ? add(0.08, 1, 0.08, 0, 0, s) : add(0.08, 1, 0.08, s, 0, 0);
   for (let k = 0; k < 5; k++) {
     const y = -0.4 + k * 0.2;
     alongZ ? add(0.08, 0.06, 0.76, 0, y, 0) : add(0.76, 0.06, 0.08, 0, y, 0);
@@ -343,6 +404,7 @@ function addBlock(c, groupId, n) {
     ? makeLadder(c, n)
     : makeBox(c.x, c.y, c.z, c.x + 1, c.y + c.h, c.z + 1, c.color);
   obj.userData.key = key;
+  obj.scale.setScalar(0.01);             // появление блока: «всплытие»
   worldGroup.add(obj);
   built.set(key, {
     obj,
@@ -350,6 +412,7 @@ function addBlock(c, groupId, n) {
     solid: c.kind !== 'ladder',
     group: groupId,
     kind: c.kind,
+    pop: 0.2,
   });
 }
 
@@ -364,14 +427,13 @@ function removeGroup(groupId) {
   rebuildLists();
 }
 
-// ================= Геометрия и коллизии =================
+// ================= Коллизии =================
 function overlap(a, b) {
   return a.min.x < b.max.x && a.max.x > b.min.x &&
          a.min.y < b.max.y && a.max.y > b.min.y &&
          a.min.z < b.max.z && a.max.z > b.min.z;
 }
 
-// Бокс сущности (игрок или враг): pos — ноги по центру
 function entBox(e, out = { min: new V3(), max: new V3() }) {
   const hw = e.w / 2;
   out.min.set(e.pos.x - hw, e.pos.y, e.pos.z - hw);
@@ -384,7 +446,6 @@ function approach(v, target, delta) {
   return Math.max(v - delta, target);
 }
 
-// Перемещение сущности по одной оси с разрешением коллизий
 function moveAxis(e, axis, amount) {
   const hw = e.w / 2;
   e.pos[axis] += amount;
@@ -398,7 +459,6 @@ function moveAxis(e, axis, amount) {
       e.vel.y = 0;
       continue;
     }
-    // автоподъём на невысокие ступени
     const step = s.max.y - e.pos.y;
     if (e.onGround && step > 0 && step <= CFG.stepUp) {
       e.pos.y = s.max.y + 0.001;
@@ -458,6 +518,13 @@ const player = {
   flipT: -1, flipDir: 1,
 };
 
+let hp = CFG.maxHp;
+let invul = 0;          // неуязвимость после удара
+let dmgFlash = 0;       // красная вспышка
+let shakeT = 0;         // тряска камеры
+
+let bobT = 0, landDip = 0, dashFov = 0, wasOnGround = true;
+
 function resetPlayer() {
   const p = player, s = LEVEL.spawn;
   p.pos.set(s.x, s.y, s.z);
@@ -467,6 +534,7 @@ function resetPlayer() {
   p.coyote = 0; p.jumpBuf = 0; p.lock = 0; p.ladderOff = 0;
   p.dashCd = 0; p.flipCd = 0; p.flipUsed = false; p.wallCd = 0;
   p.flipT = -1;
+  invul = 0;
 }
 
 function forwardDir() { return new V3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); }
@@ -483,14 +551,12 @@ function inputDir() {
   return d;
 }
 
-// Статистика для туториала
 const stats = {
   moved: 0, jumps: 0, dashes: 0, flips: 0, wallJumps: 0,
   blocksPlaced: 0, blocksRemoved: 0,
   kills: new Set(), zones: new Set(),
 };
 
-// Инструменты, которые есть у игрока (кулаки — с начала)
 const owned = new Set([0]);
 let tool = 0;
 let blockIdx = 0;
@@ -513,10 +579,10 @@ function dash() {
   p.vel.z = dir.z * CFG.dashSpeed;
   p.lock = CFG.dashLock;
   p.dashCd = CFG.dashCd;
+  dashFov = 14;
   stats.dashes++;
 }
 
-// dir: -1 — сальто назад, +1 — сальто вперёд
 function flip(dir) {
   const p = player;
   if (won || dead || p.flipCd > 0 || p.flipUsed) return;
@@ -542,7 +608,6 @@ function physicsStep(dt) {
   p.coyote -= dt; p.jumpBuf -= dt; p.dashCd -= dt;
   p.flipCd -= dt; p.wallCd -= dt; p.ladderOff -= dt;
   p.lock = Math.max(0, p.lock - dt);
-  p.blocked.x = false; p.blocked.z = false;
 
   p.onLadder = touchesLadder();
 
@@ -598,8 +663,59 @@ function physicsStep(dt) {
   }
 }
 
+// ================= Здоровье =================
+const heartsEl = document.getElementById('hearts');
+const dmgEl = document.getElementById('dmg');
+
+function renderHearts() {
+  let html = '';
+  for (let i = 0; i < CFG.maxHp; i++) html += `<span class="${i < hp ? '' : 'lost'}">♥</span>`;
+  heartsEl.innerHTML = html;
+}
+
+// Урон: отбрасывает игрока от источника; при 0 здоровья — гибель
+function damagePlayer(amount, sx, sz, msg) {
+  if (dead || won || invul > 0) return false;
+  hp = Math.max(0, hp - amount);
+  invul = CFG.invulTime;
+  dmgFlash = 0.4;
+  shakeT = 0.3;
+  const dx = player.pos.x - sx, dz = player.pos.z - sz;
+  const d = Math.hypot(dx, dz) || 1;
+  player.vel.x = dx / d * 8;
+  player.vel.z = dz / d * 8;
+  player.vel.y = 6;
+  player.lock = 0.3;
+  player.onGround = false;
+  heartsEl.classList.remove('hit');
+  void heartsEl.offsetWidth;
+  heartsEl.classList.add('hit');
+  renderHearts();
+  if (hp <= 0) killPlayer(msg || 'Вы погибли!');
+  else showMsg(msg || 'Ой!', 900);
+  return true;
+}
+
+function killPlayer(msg) {
+  if (dead || won) return;
+  dead = true;
+  deadT = 1.2;
+  player.vel.set(0, 0, 0);
+  showMsg(msg, 1100);
+}
+
+function respawnAfterDeath() {
+  dead = false;
+  if (hp <= 0) hp = CFG.maxHp;
+  renderHearts();
+  resetPlayer();
+  for (const b of bullets) scene.remove(b.mesh);
+  bullets = [];
+  spawnEnemies();
+}
+
 // ================= Враги =================
-const enemyTex = {};
+const enemyFrames = {};
 let enemies = [];
 let bullets = [];
 let pickups = [];
@@ -607,87 +723,95 @@ let pickups = [];
 const bulletGeo = new THREE.SphereGeometry(0.12, 8, 6);
 const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffd400 });
 
-function drawStick(ctx, shooter) {
+// Стикмен: фаза ходьбы меняет положение рук и ног
+function drawStick(ctx, shooter, ph) {
   const col = shooter ? '#e63946' : '#ff8c1a';
+  const s = Math.sin(ph), bob = Math.abs(Math.cos(ph)) * 3;
   const line = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
   const figure = (color, w) => {
     ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(64, 40, 20, 0, Math.PI * 2); ctx.stroke();
-    line(64, 60, 64, 120);
-    line(64, 80, 40, 110);
-    if (shooter) line(64, 80, 100, 96);
-    else line(64, 80, 92, 106);
-    line(64, 120, 44, 176);
-    line(64, 120, 84, 176);
+    ctx.beginPath(); ctx.arc(64, 40 - bob, 20, 0, Math.PI * 2); ctx.stroke();
+    line(64, 60 - bob, 64, 120 - bob);
+    line(64, 80 - bob, 64 - 20 * s, 108 - bob);
+    if (shooter) line(64, 80 - bob, 100, 96 - bob);
+    else line(64, 80 - bob, 64 + 20 * s, 106 - bob);
+    line(64, 120 - bob, 64 + 22 * s, 176);
+    line(64, 120 - bob, 64 - 22 * s, 176);
   };
   ctx.clearRect(0, 0, 128, 192);
-  figure('#111111', 13);
+  figure('#2b2b2b', 13);
   figure(col, 7);
   if (shooter) {
-    // винтовка
-    ctx.strokeStyle = '#111111'; ctx.lineWidth = 9;
-    line(96, 98, 124, 88);
-    ctx.strokeStyle = '#444444'; ctx.lineWidth = 5;
-    line(96, 98, 124, 88);
-    // шлем
-    ctx.fillStyle = '#555555'; ctx.strokeStyle = '#111111'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(64, 40, 22, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-    ctx.fillRect(40, 38, 48, 5); ctx.strokeRect(40, 38, 48, 5);
+    ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 9; line(96, 98 - bob, 124, 88 - bob);
+    ctx.strokeStyle = '#555555'; ctx.lineWidth = 5; line(96, 98 - bob, 124, 88 - bob);
+    ctx.fillStyle = '#555555'; ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(64, 40 - bob, 22, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillRect(40, 38 - bob, 48, 5); ctx.strokeRect(40, 38 - bob, 48, 5);
   }
 }
 
-function drawTurtle(ctx) {
+// Черепаха: ходьба — ноги перебирают; jump — поджатые ноги, шип вперёд
+function drawTurtle(ctx, ph, jump) {
   const teal = '#2ec4b6', dark = '#1b7f77';
+  const s = Math.sin(ph);
   ctx.clearRect(0, 0, 160, 110);
-  ctx.lineWidth = 4; ctx.strokeStyle = '#111111';
+  const lift = jump ? -8 : 0;
+  ctx.lineWidth = 4; ctx.strokeStyle = '#2b2b2b';
   ctx.fillStyle = dark;
-  for (const [x, y] of [[40, 88], [62, 94], [100, 94], [122, 88]]) {
-    ctx.beginPath(); ctx.ellipse(x, y, 9, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  const legs = jump ? [[44, 80], [60, 82], [100, 82], [116, 80]] :
+    [[40, 90 + s * 4], [62, 96 - s * 4], [100, 96 + s * 4], [122, 90 - s * 4]];
+  for (const [x, y] of legs) {
+    ctx.beginPath(); ctx.ellipse(x, y, 9, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   }
   ctx.fillStyle = teal;
-  ctx.beginPath(); ctx.arc(146, 66, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#111111';
-  ctx.beginPath(); ctx.arc(150, 63, 2.5, 0, Math.PI * 2); ctx.fill();
-  // панцирь
+  const hx = 146, hy = 66 + lift + (jump ? -4 : 0);
+  ctx.beginPath(); ctx.arc(hx, hy, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2b2b2b';
+  ctx.beginPath(); ctx.arc(hx + 4, hy - 3, 2.5, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = teal;
-  ctx.beginPath(); ctx.ellipse(74, 66, 60, 34, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(74, 66 + lift, 60, 34, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.strokeStyle = dark; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.ellipse(74, 66, 36, 18, 0, 0, Math.PI * 2); ctx.stroke();
-  // шип на панцире
-  ctx.fillStyle = '#222222'; ctx.strokeStyle = '#111111'; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(74, 6); ctx.lineTo(62, 40); ctx.lineTo(86, 40); ctx.closePath();
+  ctx.beginPath(); ctx.ellipse(74, 66 + lift, 36, 18, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#222222'; ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 3;
+  const sp = 6 + lift;
+  ctx.beginPath(); ctx.moveTo(74, sp); ctx.lineTo(62, sp + 34); ctx.lineTo(86, sp + 34); ctx.closePath();
   ctx.fill(); ctx.stroke();
 }
 
-function makeEnemyTex(type) {
+function canvasTex(w, h, draw) {
   const cv = document.createElement('canvas');
-  const turtle = type === 'kliaksa';
-  cv.width = turtle ? 160 : 128;
-  cv.height = turtle ? 110 : 192;
-  const ctx = cv.getContext('2d');
-  if (turtle) drawTurtle(ctx); else drawStick(ctx, type === 'strelok');
+  cv.width = w; cv.height = h;
+  draw(cv.getContext('2d'));
   return new THREE.CanvasTexture(cv);
 }
-enemyTex.chuvak = makeEnemyTex('chuvak');
-enemyTex.kliaksa = makeEnemyTex('kliaksa');
-enemyTex.strelok = makeEnemyTex('strelok');
+
+// Кадры анимации: стикмены — 4 кадра ходьбы; черепаха — 2 кадра ходьбы + прыжок
+enemyFrames.chuvak = [0, 1, 2, 3].map(i => canvasTex(128, 192, c => drawStick(c, false, i * Math.PI / 2)));
+enemyFrames.strelok = [0, 1, 2, 3].map(i => canvasTex(128, 192, c => drawStick(c, true, i * Math.PI / 2)));
+enemyFrames.kliaksa = [
+  canvasTex(160, 110, c => drawTurtle(c, 0, false)),
+  canvasTex(160, 110, c => drawTurtle(c, Math.PI, false)),
+  canvasTex(160, 110, c => drawTurtle(c, 0, true)),
+];
 
 function spawnEnemies() {
   for (const en of enemies) scene.remove(en.sprite);
   enemies = [];
   for (const d of LEVEL.enemies || []) {
     const def = ENEMY_DEFS[d.type];
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: enemyTex[d.type], transparent: true, alphaTest: 0.05 }));
+    const frames = enemyFrames[d.type];
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: frames[0], transparent: true, alphaTest: 0.05 }));
     sprite.scale.set(def.sw, def.sh, 1);
     enemies.push({
-      type: d.type, def,
+      type: d.type, def, frames,
       pos: new V3(d.x, d.y, d.z), vel: new V3(),
       w: def.w, h: def.h, sw: def.sw, sh: def.sh,
       hp: def.hp, dir: 1, face: 1,
       patrol: d.patrol || [d.x, d.x],
       onGround: false, blocked: { x: false, z: false },
       cool: 0, jumpCd: 1 + Math.random(), shootCd: 1,
-      attacking: false, attackT: 0, flash: 0,
+      attacking: false, attackT: 0, flash: 0, squash: 0,
+      animT: Math.random() * 4, frameIdx: -1,
       dead: false, deadT: 0, removed: false,
       sprite,
     });
@@ -716,22 +840,6 @@ function shoot(en) {
   bullets.push({ mesh, pos: from.clone(), vel: dir, life: 4 });
 }
 
-function killPlayer(msg) {
-  if (dead || won) return;
-  dead = true;
-  deadT = 1.2;
-  player.vel.set(0, 0, 0);
-  showMsg(msg, 1100);
-}
-
-function respawnAfterDeath() {
-  dead = false;
-  resetPlayer();
-  for (const b of bullets) scene.remove(b.mesh);
-  bullets = [];
-  spawnEnemies();
-}
-
 function killEnemy(en) {
   en.dead = true;
   en.deadT = 0.5;
@@ -742,12 +850,17 @@ function killEnemy(en) {
 function updateEnemies(dt) {
   for (const en of enemies) {
     if (en.dead) {
+      // анимация гибели: падает, вращается и гаснет
       en.deadT -= dt;
+      en.sprite.material.rotation += dt * 9;
       en.sprite.material.opacity = Math.max(0, en.deadT / 0.5);
+      en.sprite.position.y -= dt * 1.5;
       if (en.deadT <= 0) { scene.remove(en.sprite); en.removed = true; }
       continue;
     }
-    en.cool -= dt; en.jumpCd -= dt; en.shootCd -= dt; en.flash = Math.max(0, en.flash - dt);
+    en.cool -= dt; en.jumpCd -= dt; en.shootCd -= dt;
+    en.flash = Math.max(0, en.flash - dt);
+    en.squash = Math.max(0, en.squash - dt);
     en.vel.y = Math.max(en.vel.y - CFG.gravity * dt, -45);
     const dx = player.pos.x - en.pos.x, dz = player.pos.z - en.pos.z;
     const dist = Math.hypot(dx, dz);
@@ -795,21 +908,16 @@ function updateEnemies(dt) {
     if (!dead && overlap(entBox(en), entBox(player))) {
       const sd = player.pos.x >= en.pos.x ? 1 : -1;
       if (en.type === 'chuvak' && en.cool <= 0) {
-        // толкает, но не убивает
-        player.vel.x = sd * 9;
-        player.vel.y = 4;
-        player.lock = 0.25;
-        en.cool = 0.8;
+        if (damagePlayer(1, en.pos.x, en.pos.z, 'Чувак толкнул!')) en.cool = 1.0;
       } else if (en.type === 'kliaksa') {
         const feetAbove = player.pos.y >= en.pos.y + en.h * 0.7 && player.vel.y <= 0;
         if (feetAbove) {
-          // прыжок на спину — подбрасывает игрока, клякса не страдает
-          player.vel.y = 11;
+          player.vel.y = 11;             // прыжок на спину — подбрасывает
           en.cool = 0.3;
         } else if (en.attacking) {
-          killPlayer('Клякса убила вас шипом!');
+          if (damagePlayer(1, en.pos.x, en.pos.z, 'Клякса ударила шипом!')) en.cool = 0.6;
         } else if (en.cool <= 0) {
-          player.vel.y = 8;
+          player.vel.y = 8;              // касание сбоку — подбрасывает
           player.vel.x = sd * 5;
           player.lock = 0.2;
           en.cool = 0.6;
@@ -817,9 +925,22 @@ function updateEnemies(dt) {
       }
     }
 
-    en.sprite.position.set(en.pos.x, en.pos.y + en.sh / 2, en.pos.z);
-    en.sprite.scale.x = en.sw * (en.face >= 0 ? 1 : -1);
-    en.sprite.material.color.set(en.flash > 0 ? 0xff5555 : 0xffffff);
+    // анимация: кадры ходьбы, прыжок, «дыхание» спрайта
+    const moving = Math.abs(en.vel.x) > 0.1 && en.onGround;
+    if (moving) en.animT += dt * 7;
+    let idx;
+    if (en.type === 'kliaksa') idx = en.attacking || !en.onGround ? 2 : (moving ? Math.floor(en.animT) % 2 : 0);
+    else idx = moving ? Math.floor(en.animT) % 4 : 0;
+    if (idx !== en.frameIdx) {
+      en.frameIdx = idx;
+      en.sprite.material.map = en.frames[idx];
+      en.sprite.material.needsUpdate = true;
+    }
+    const breathe = en.type === 'kliaksa' ? 0 : Math.sin(performance.now() / 400 + en.animT) * 0.03;
+    const sq = en.squash > 0 ? Math.sin(en.squash * 30) * 0.12 : 0;
+    en.sprite.position.set(en.pos.x, en.pos.y + en.sh / 2 + breathe, en.pos.z);
+    en.sprite.scale.set(en.sw * (en.face >= 0 ? 1 : -1) * (1 + sq), en.sh * (1 - sq), 1);
+    en.sprite.material.color.set(en.flash > 0 ? 0xff7777 : 0xffffff);
   }
   enemies = enemies.filter(e => !e.removed);
 }
@@ -840,13 +961,15 @@ function updateBullets(dt) {
     b.pos.addScaledVector(b.vel, dt);
     b.mesh.position.copy(b.pos);
     if (b.life <= 0 || pointInSolid(b.pos)) { b.dead = true; continue; }
-    if (!dead && pointInPlayer(b.pos)) { b.dead = true; killPlayer('Пуля стрелка!'); }
+    if (!dead && pointInPlayer(b.pos)) {
+      b.dead = true;
+      damagePlayer(1, b.pos.x - b.vel.x * 0.1, b.pos.z - b.vel.z * 0.1, 'Пуля стрелка!');
+    }
   }
   for (const b of bullets) if (b.dead) scene.remove(b.mesh);
   bullets = bullets.filter(b => !b.dead);
 }
 
-// Удар кулаком по ближайшему врагу перед игроком
 function punch() {
   const fwd = forwardDir();
   for (const en of enemies) {
@@ -857,6 +980,7 @@ function punch() {
     if (d > 0 && (dx * fwd.x + dz * fwd.z) / d < 0.4) continue;
     en.hp--;
     en.flash = 0.15;
+    en.squash = 0.25;
     en.vel.x += fwd.x * 5;
     en.vel.z += fwd.z * 5;
     en.vel.y = 4;
@@ -871,6 +995,8 @@ function spawnPickups() {
   pickups = [];
   for (const p of LEVEL.pickups || []) {
     const m = makeBox(p.x - 0.25, p.y, p.z - 0.25, p.x + 0.25, p.y + 0.5, p.z + 0.25, TOOL_COLORS[p.tool]);
+    m.position.y = p.y + 0.25;
+    m.userData.baseY = p.y + 0.25;
     worldGroup.add(m);
     levelObjs.push(m);
     pickups.push({ tool: p.tool, mesh: m, x: p.x, y: p.y, z: p.z, taken: false });
@@ -891,11 +1017,11 @@ function checkPickups() {
   }
 }
 
-// ================= Инструменты: действия =================
+// ================= Инструменты в руках =================
 const held = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
 held.forEach(g => camera.add(g));
 
-const skin = toon({ color: 0xf4f4f4 });
+const skin = pencil({ color: 0xf4f4f4 });
 const fistR = new THREE.Group();
 fistR.position.set(0.28, -0.3, -0.45);
 fistR.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.2), skin));
@@ -903,14 +1029,14 @@ const fistL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.2), skin);
 fistL.position.set(-0.28, -0.3, -0.45);
 held[0].add(fistR, fistL);
 
-const blockerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.32), toon({ color: 0x2d6cdf }));
-const emitter = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.06), toon({ color: 0x9ecbff, emissive: 0x3a7bd5 }));
+const blockerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.32), pencil({ color: 0x2d6cdf }));
+const emitter = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.06), pencil({ color: 0x9ecbff }));
 emitter.position.z = -0.19;
 held[1].add(blockerMesh, emitter);
 held[1].position.set(0.28, -0.28, -0.5);
 
-const removerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.3), toon({ color: 0xe0572b }));
-const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.22, 10), toon({ color: 0x222222 }));
+const removerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.3), pencil({ color: 0xe0572b }));
+const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.22, 10), pencil({ color: 0x333333 }));
 nozzle.rotation.x = Math.PI / 2;
 nozzle.position.z = -0.25;
 held[2].add(removerMesh, nozzle);
@@ -937,7 +1063,6 @@ function castRay(maxDist) {
   return hits[0] || null;
 }
 
-// Корень объекта: построенный блок или блок уровня
 function rootOf(obj) {
   let o = obj;
   while (o) {
@@ -1033,7 +1158,7 @@ function cycleBlock(d) {
   updateHUD();
 }
 
-// ================= Камера, руки, подсветка =================
+// ================= Камера и анимации игрока =================
 function updateCamera(dt) {
   const p = player;
   if (p.flipT >= 0) {
@@ -1046,19 +1171,63 @@ function updateCamera(dt) {
     const e = t * t * (3 - 2 * t);
     flipOff = -p.flipDir * Math.PI * 2 * e;
   }
-  camera.position.set(p.pos.x, p.pos.y + CFG.eye, p.pos.z);
+
+  // покачивание при ходьбе, приседание при приземлении
+  const hs = Math.hypot(p.vel.x, p.vel.z);
+  if (p.onGround && hs > 0.5) bobT += dt * hs * 1.4;
+  const bob = p.onGround ? Math.sin(bobT) * Math.min(hs, 9) * 0.006 : 0;
+  if (p.onGround && !wasOnGround && p.vel.y < 0) landDip = 0.12;
+  wasOnGround = p.onGround;
+  landDip = Math.max(0, landDip - dt * 0.8);
+
+  // тряска после урона
+  let sx = 0, sy = 0;
+  if (shakeT > 0) {
+    shakeT -= dt;
+    sx = (Math.random() - 0.5) * 0.12;
+    sy = (Math.random() - 0.5) * 0.12;
+  }
+
+  // рывок расширяет поле зрения
+  dashFov = Math.max(0, dashFov - dt * 40);
+  const fov = 75 + dashFov;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+
+  camera.position.set(p.pos.x + sx, p.pos.y + CFG.eye + bob - landDip + sy, p.pos.z);
   camera.rotation.set(p.pitch + flipOff, p.yaw, 0, 'YXZ');
   camera.updateMatrixWorld();
 }
 
+// Руки: покачивание при ходьбе, подъём при прыжке, удар кулаком, «пружинка»
 function updateHeld(dt) {
   if (punchT >= 0) {
     punchT += dt / 0.25;
     if (punchT >= 1) punchT = -1;
   }
   const k = punchT >= 0 ? Math.sin(Math.PI * punchT) : 0;
+  const hs = Math.hypot(player.vel.x, player.vel.z);
+  const sway = player.onGround ? Math.sin(bobT * 1.0) * Math.min(hs, 9) * 0.004 : 0;
+  const rise = player.onGround ? 0 : 0.05;
   fistR.position.z = -0.45 - k * 0.35;
-  fistR.position.y = -0.3 + k * 0.05;
+  fistR.position.y = -0.3 + k * 0.05 + rise + sway;
+  fistL.position.y = -0.3 + rise - sway;
+  fistR.rotation.x = -k * 0.6;
+  for (let i = 1; i < 3; i++) held[i].position.y = (i === 1 ? -0.28 : -0.28) + rise + sway;
+  for (let i = 0; i < 3; i++) held[i].rotation.z = Math.sin(bobT) * 0.02 * (player.onGround ? 1 : 0);
+}
+
+// Новые блоки «всплывают», пружиня
+function updateBlocks(dt) {
+  for (const e of built.values()) {
+    if (e.pop > 0) {
+      e.pop -= dt;
+      const t = Math.max(0, 1 - e.pop / 0.2);
+      const c1 = 1.70158, c3 = c1 + 1;
+      const s = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      e.obj.scale.setScalar(Math.max(0.01, s));
+      if (e.pop <= 0) e.obj.scale.setScalar(1);
+    }
+  }
 }
 
 function updateTargets() {
@@ -1110,14 +1279,13 @@ function loadLevel(idx) {
     levelSolids.push({ min: new V3(x0, y0, z0), max: new V3(x1, y1, z1) });
   }
 
-  // флаг финиша (декор)
   {
     const fx = LEVEL.finish.maxX - 1.5, fz = LEVEL.finish.minZ + 1.5, fy = LEVEL.finish.minY;
     const pole = makeBox(fx - 0.1, fy, fz - 0.1, fx + 0.1, fy + 3, fz + 0.1, 0xdddddd);
-    pole.castShadow = false;
     scene.add(pole);
     levelObjs.push(pole);
-    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.7), toon({ color: 0xff3b3b, side: THREE.DoubleSide }));
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.7), pencil({ color: 0xff3b3b }));
+    flag.material.side = THREE.DoubleSide;
     flag.position.set(fx + 0.6, fy + 2.4, fz);
     scene.add(flag);
     levelObjs.push(flag);
@@ -1127,7 +1295,10 @@ function loadLevel(idx) {
   stats.blocksPlaced = 0; stats.blocksRemoved = 0;
   stats.kills = new Set(); stats.zones = new Set();
   stepIdx = 0;
+  tutorTyped = -1;
   won = false; dead = false; deadT = 0; elapsed = 0;
+  hp = CFG.maxHp;
+  renderHearts();
 
   for (const b of bullets) scene.remove(b.mesh);
   bullets = [];
@@ -1165,12 +1336,19 @@ const timerEl = document.getElementById('timer');
 const blockInfoEl = document.getElementById('blockInfo');
 const msgEl = document.getElementById('msg');
 const tutorEl = document.getElementById('tutor');
+const tutorTitleEl = document.getElementById('tutorTitle');
+const tutorTextEl = document.getElementById('tutorText');
+const tutorBarEl = document.getElementById('tutorBar');
 const toolsEl = document.getElementById('tools');
 let msgTimer = null;
+let tutorTyped = -1;      // сколько символов текста уже напечатано
 
 function showMsg(text, ms = 1500) {
   msgEl.textContent = text;
   msgEl.style.opacity = 1;
+  msgEl.classList.remove('show');
+  void msgEl.offsetWidth;
+  msgEl.classList.add('show');
   clearTimeout(msgTimer);
   if (ms !== Infinity) msgTimer = setTimeout(() => (msgEl.style.opacity = 0), ms);
 }
@@ -1198,19 +1376,22 @@ function updateHUD() {
   blockInfoEl.textContent = `Блок: ${BLOCKS[blockIdx].name}  (Q/E или колесо)`;
 }
 
-let tutorDoneShown = false;
-function updateTutorial() {
+// Диалог туториала: печатается по буквам, показывает прогресс
+function updateTutorial(dt) {
   if (!LEVEL.steps) { tutorEl.style.display = 'none'; return; }
   tutorEl.style.display = 'block';
   if (stepIdx < LEVEL.steps.length && LEVEL.steps[stepIdx].done()) {
     stepIdx++;
+    tutorTyped = -1;
     showMsg('✔ Выполнено', 900);
   }
   const s = LEVEL.steps[stepIdx];
-  tutorEl.innerHTML = s
-    ? `<b>Шаг ${stepIdx + 1}/${LEVEL.steps.length}: ${s.title}</b><br>${s.text}`
-    : `<b>Туториал пройден!</b><br>Финиш открыт — идите к зелёной зоне.`;
-  if (!s && !tutorDoneShown) tutorDoneShown = true;
+  const title = s ? `Шаг ${stepIdx + 1}/${LEVEL.steps.length}: ${s.title}` : 'Туториал пройден!';
+  const text = s ? s.text : 'Финиш открыт — идите к зелёной зоне.';
+  if (tutorTyped < 0) { tutorTyped = 0; tutorTitleEl.textContent = title; }
+  if (tutorTyped < text.length) tutorTyped = Math.min(text.length, tutorTyped + dt * 45);
+  tutorTextEl.textContent = text.slice(0, Math.floor(tutorTyped));
+  tutorBarEl.style.width = `${(stepIdx / LEVEL.steps.length) * 100}%`;
 }
 
 // ================= Ввод =================
@@ -1297,6 +1478,10 @@ function frame(ms) {
   const dt = Math.min(now - last, 0.05);
   last = now;
 
+  if (invul > 0) invul -= dt;
+  if (dmgFlash > 0) dmgFlash -= dt;
+  dmgEl.style.opacity = Math.max(0, dmgFlash / 0.4);
+
   if (locked && !won) {
     elapsed += dt;
     if (dead) {
@@ -1312,8 +1497,14 @@ function frame(ms) {
       }
       if (player.onGround) stats.moved += Math.hypot(player.pos.x - prev.x, player.pos.z - prev.z);
       if (!dead) {
-        if (player.pos.y < CFG.fallLimit) killPlayer('Вы упали! Возврат на старт');
-        else if (inZone(player.pos, LEVEL.finish)) onFinish();
+        if (player.pos.y < CFG.fallLimit) {
+          // падение: −1 сердце и возврат на старт
+          hp = Math.max(0, hp - 1);
+          renderHearts();
+          killPlayer(hp > 0 ? 'Вы упали! Возврат на старт' : 'Вы упали и погибли!');
+        } else if (inZone(player.pos, LEVEL.finish)) {
+          onFinish();
+        }
         if (LEVEL.zones) {
           for (const [name, z] of Object.entries(LEVEL.zones)) if (inZone(player.pos, z)) stats.zones.add(name);
         }
@@ -1322,12 +1513,17 @@ function frame(ms) {
     }
   }
 
-  for (const pk of pickups) if (!pk.taken) pk.mesh.rotation.y += dt * 2;
+  for (const pk of pickups) {
+    if (pk.taken) continue;
+    pk.mesh.rotation.y += dt * 2;
+    pk.mesh.position.y = pk.mesh.userData.baseY + Math.sin(performance.now() / 300) * 0.12;
+  }
+  updateBlocks(dt);
 
   updateCamera(dt);
   updateHeld(dt);
   updateTargets();
-  updateTutorial();
+  updateTutorial(dt);
   timerEl.textContent = `${elapsed.toFixed(2)} c`;
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
@@ -1335,6 +1531,7 @@ function frame(ms) {
 
 // ================= Старт =================
 loadLevel(0);
+renderHearts();
 renderPanel();
 renderTools();
 requestAnimationFrame(frame);
@@ -1359,7 +1556,7 @@ setTimeout(() => {
   }
 }, 10000);
 
-// Подсветка нажатых клавиш и кнопок мыши в панели (панель меняется динамически)
+// Подсветка нажатых клавиш и кнопок мыши в панели
 addEventListener('keydown', e => document.querySelectorAll('#panel [data-code]').forEach(el => { if (el.dataset.code === e.code) el.classList.add('pressed'); }));
 addEventListener('keyup', e => document.querySelectorAll('#panel [data-code]').forEach(el => { if (el.dataset.code === e.code) el.classList.remove('pressed'); }));
 addEventListener('mousedown', e => document.querySelectorAll('#panel [data-mouse]').forEach(el => { if (+el.dataset.mouse === e.button) el.classList.add('pressed'); }));
