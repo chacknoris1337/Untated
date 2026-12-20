@@ -13,6 +13,12 @@
   #timer { position: absolute; top: 12px; right: 12px; font-size: 22px; background: rgba(0,0,0,.45); padding: 8px 14px; border-radius: 8px; font-variant-numeric: tabular-nums; }
   #blockInfo { position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); font-size: 15px; background: rgba(0,0,0,.45); padding: 6px 12px; border-radius: 6px; }
   #msg { position: absolute; top: 28%; left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: bold; text-align: center; transition: opacity .4s; white-space: nowrap; }
+  #panel { position: absolute; bottom: 12px; left: 12px; background: rgba(0,0,0,.55); padding: 10px 12px; border-radius: 8px; font-size: 13px; color: #fff; min-width: 290px; }
+  #panel .title { font-weight: bold; margin-bottom: 4px; }
+  #panel .row { display: flex; align-items: center; gap: 8px; line-height: 1.9; }
+  #panel .keys { display: inline-flex; gap: 3px; min-width: 110px; }
+  #panel i { font-style: normal; font-family: monospace; background: #2b2b2b; border: 1px solid #777; border-bottom-width: 3px; border-radius: 4px; padding: 1px 6px; min-width: 18px; text-align: center; }
+  #panel i.pressed { background: #ffd54a; color: #000; border-bottom-width: 1px; transform: translateY(2px); }
   #tools { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
   .slot { width: 130px; padding: 8px; background: rgba(0,0,0,.5); border: 2px solid #555; border-radius: 8px; text-align: center; font-size: 14px; }
   .slot.active { border-color: #ffd54a; background: rgba(255,213,74,.25); }
@@ -35,6 +41,18 @@
   <div id="msg"></div>
   <div id="blockInfo"></div>
   <div id="tools"></div>
+  <div id="panel">
+    <div class="title">Управление</div>
+    <div class="row"><span class="keys"><i data-code="KeyW">W</i><i data-code="KeyA">A</i><i data-code="KeyS">S</i><i data-code="KeyD">D</i></span> ходьба (на лестнице W/S)</div>
+    <div class="row"><span class="keys"><i data-code="ShiftLeft">Shift</i></span> бег</div>
+    <div class="row"><span class="keys"><i data-code="Space">Space</i></span> прыжок / отпрыжка от стены</div>
+    <div class="row"><span class="keys"><i data-code="KeyF">F</i></span> рывок</div>
+    <div class="row"><span class="keys"><i data-code="KeyC">C</i><i data-code="KeyV">V</i></span> сальто назад / вперёд</div>
+    <div class="row"><span class="keys"><i data-code="Digit1">1</i><i data-code="Digit2">2</i><i data-code="Digit3">3</i></span> кулаки / блокер / удалитель</div>
+    <div class="row"><span class="keys"><i data-mouse="0">ЛКМ</i></span> действие инструмента</div>
+    <div class="row"><span class="keys"><i data-code="KeyQ">Q</i><i data-code="KeyE">E</i></span> тип блока (или колесо)</div>
+    <div class="row"><span class="keys"><i data-code="KeyR">R</i></span> рестарт уровня</div>
+  </div>
 </div>
 
 <div id="start">
@@ -135,11 +153,11 @@ scene.add(camera); // сюда крепятся руки/инструменты
 
 scene.add(new THREE.HemisphereLight(0xffffff, 0x556677, 0.9));
 const sun = new THREE.DirectionalLight(0xffffff, 1.2);
-sun.position.set(30, 60, -5);
-sun.target.position.set(0, 0, -25);
+sun.position.set(30, 60, -50);
+sun.target.position.set(0, 0, -50);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, far: 200 });
+sun.shadow.mapSize.set(4096, 4096);
+Object.assign(sun.shadow.camera, { left: -80, right: 80, top: 80, bottom: -80, far: 250 });
 scene.add(sun, sun.target);
 
 const worldGroup = new THREE.Group();
@@ -176,7 +194,8 @@ for (const [x0, y0, z0, x1, y1, z1, color] of LEVEL.boxes) {
 
 // Декорация финиша (флаг) — не твёрдая
 {
-  const pole = makeBox(4.9, 6, -46.05, 5.1, 9, -45.95, 0xdddddd);
+  const fx = LEVEL.finish.maxX - 1.5, fz = LEVEL.finish.minZ + 1.5, fy = LEVEL.finish.minY;
+  const pole = makeBox(fx - 0.1, fy, fz - 0.1, fx + 0.1, fy + 3, fz + 0.1, 0xdddddd);
   pole.castShadow = false;
   scene.add(pole);
   const flag = new THREE.Mesh(
@@ -869,6 +888,15 @@ function startFallback() {
     'Не удалось загрузить three.js (нет доступа к CDN). Проверьте интернет и обновите страницу.';
 }
 startBox.addEventListener('click', startFallback);
+
+// Подсветка нажатых клавиш и кнопок мыши в панели управления
+const keyEls = document.querySelectorAll('#panel [data-code]');
+const mouseEls = document.querySelectorAll('#panel [data-mouse]');
+addEventListener('keydown', e => keyEls.forEach(el => { if (el.dataset.code === e.code) el.classList.add('pressed'); }));
+addEventListener('keyup', e => keyEls.forEach(el => { if (el.dataset.code === e.code) el.classList.remove('pressed'); }));
+addEventListener('mousedown', e => mouseEls.forEach(el => { if (+el.dataset.mouse === e.button) el.classList.add('pressed'); }));
+addEventListener('mouseup', e => mouseEls.forEach(el => { if (+el.dataset.mouse === e.button) el.classList.remove('pressed'); }));
+addEventListener('blur', () => document.querySelectorAll('#panel .pressed').forEach(el => el.classList.remove('pressed')));
 addEventListener('keydown', e => {
   if (startBox.style.display !== 'none' && (e.code === 'Enter' || e.code === 'Space')) startFallback();
 });
