@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Parkour Builder — Уровень 1</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: Arial, Helvetica, sans-serif; user-select: none; }
+  canvas { display: block; }
+  #hud { position: fixed; inset: 0; pointer-events: none; color: #fff; text-shadow: 0 1px 3px #000; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; background: #fff; border-radius: 50%; box-shadow: 0 0 0 1px #000; }
+  #info { position: absolute; top: 12px; left: 12px; background: rgba(0,0,0,.45); padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.5; }
+  #timer { position: absolute; top: 12px; right: 12px; font-size: 22px; background: rgba(0,0,0,.45); padding: 8px 14px; border-radius: 8px; font-variant-numeric: tabular-nums; }
+  #blockInfo { position: absolute; bottom: 100px; left: 50%; transform: translateX(-50%); font-size: 15px; background: rgba(0,0,0,.45); padding: 6px 12px; border-radius: 6px; }
+  #msg { position: absolute; top: 28%; left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: bold; text-align: center; transition: opacity .4s; white-space: nowrap; }
+  #tools { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; }
+  .slot { width: 130px; padding: 8px; background: rgba(0,0,0,.5); border: 2px solid #555; border-radius: 8px; text-align: center; font-size: 14px; }
+  .slot.active { border-color: #ffd54a; background: rgba(255,213,74,.25); }
+  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,.65); color: #fff; pointer-events: auto; cursor: pointer; }
+  #start .box { max-width: 640px; padding: 24px 28px; background: rgba(20,20,30,.9); border-radius: 12px; line-height: 1.6; }
+  #start h1 { margin: 0 0 8px; font-size: 26px; }
+  #start kbd { background: #333; border-radius: 4px; padding: 1px 6px; border: 1px solid #666; font-family: monospace; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="hud">
+  <div id="info">
+    <b>Parkour Builder</b><br>
+    <span id="levelName"></span>
+  </div>
+  <div id="timer">0.00 c</div>
+  <div id="crosshair"></div>
+  <div id="msg"></div>
+  <div id="blockInfo"></div>
+  <div id="tools"></div>
+</div>
+
+<div id="start">
+  <div class="box">
+    <h1>Parkour Builder</h1>
+    <div id="startText">Кликните, чтобы начать. Esc — пауза.</div>
+    <p>
+      <kbd>W A S D</kbd> — ходьба &nbsp; <kbd>Shift</kbd> — бег &nbsp; <kbd>Space</kbd> — прыжок<br>
+      У стены в воздухе <kbd>Space</kbd> — отпрыжка от стены<br>
+      <kbd>F</kbd> — рывок (перезарядка 1 с)<br>
+      <kbd>C</kbd> — сальто назад &nbsp; <kbd>V</kbd> — сальто вперёд (в воздухе один раз)<br>
+      На лестнице: <kbd>W</kbd>/<kbd>S</kbd> — вверх/вниз<br>
+      <kbd>1</kbd> Кулаки &nbsp; <kbd>2</kbd> Блокер &nbsp; <kbd>3</kbd> Удалитель<br>
+      <kbd>ЛКМ</kbd> — действие инструмента<br>
+      <kbd>Q</kbd>/<kbd>E</kbd> или колесо — тип блока (для Блокера)<br>
+      <kbd>R</kbd> — рестарт уровня
+    </p>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const V3 = THREE.Vector3;
+
+// ================= Настройки =================
+const CFG = {
+  gravity: 28, walkSpeed: 5, runSpeed: 9,
+  accelGround: 50, accelAir: 9,
+  jumpV: 9, climbSpeed: 4.5, ladderJumpOff: 0.3,
+  wallUp: 8.5, wallOut: 9, wallCd: 0.18, wallLock: 0.22,
+  dashSpeed: 20, dashCd: 1.0, dashLock: 0.22,
+  flipCd: 0.8, flipTime: 0.6, flipLock: 0.35,
+  playerW: 0.6, playerH: 1.8, eye: 1.6,
+  reach: 7, punchReach: 2.5, fallLimit: -12, stepUp: 0.55,
+  mouseSens: 0.0022,
+};
+
+// Типы блоков для Блокера
+const BLOCKS = [
+  { id: 'cube',   name: 'Куб 1×1',      color: 0x9aa3ad },
+  { id: 'half',   name: 'Плита 1×0.5',  color: 0x7fb0d8 },
+  { id: 'wall',   name: 'Стена 3×2',    color: 0xc9a06a },
+  { id: 'ladder', name: 'Лестница',     color: 0xd9c24a },
+];
+
+// ================= Уровни =================
+// Координаты боксов: [minX, minY, minZ, maxX, maxY, maxZ, цвет]
+// Игрок смотрит по умолчанию в -Z, финиш в конце уровня.
+const LEVELS = [
+  {
+    name: 'Уровень 1 — Разминка',
+    spawn: { x: 0, y: 0, z: 2, yaw: 0 },
+    boxes: [
+      [-4, -1, -4,   4, 0,   4, 0x5f6f7f], // старт
+      [-3, -1, -12,  3, 0,  -8, 0x5f6f7f], // прыжок через разрыв
+      [-3, -1, -16,  3, 1, -14, 0x6e8a6a], // ступень вверх
+      [-2, -1, -24, -1, 4.5,-16, 0xa0523d], // шахта: левая стена (отпрыжка от стен)
+      [ 1, -1, -24,  2, 4.5,-16, 0xa0523d], // шахта: правая стена
+      [-3, -1, -28,  3, 5,  -24, 0x5f6f7f], // площадка наверху шахты
+      [-3, -1, -34,  3, 5,  -31, 0x5f6f7f], // прыжок с разбега
+      [-1, -1, -40,  1, 6,  -37, 0x6f5f9f], // узкая колонна
+      [-6, -1, -50,  6, 6,  -42, 0x3f8f5f], // финишная площадка
+    ],
+    finish: { minX: -6, maxX: 6, minZ: -50, maxZ: -42, minY: 5.5 },
+    enemies: [], // враги появятся на следующих уровнях
+  },
+];
+
+const levelIndex = 0;
+const LEVEL = LEVELS[levelIndex];
+document.getElementById('levelName').textContent = LEVEL.name;
+
+// ================= Рендер и сцена =================
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 70, 200);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 400);
+scene.add(camera); // сюда крепятся руки/инструменты
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x556677, 0.9));
+const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+sun.position.set(30, 60, -5);
+sun.target.position.set(0, 0, -25);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -60, right: 60, top: 60, bottom: -60, far: 200 });
+scene.add(sun, sun.target);
+
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+function makeBox(x0, y0, z0, x1, y1, z1, color) {
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0),
+    new THREE.MeshStandardMaterial({ color, roughness: 0.85 })
+  );
+  mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+// ================= Мир: уровень и построенные блоки =================
+const levelSolids = [];   // статичные твёрдые боксы уровня
+const levelMeshes = [];   // их меши (для raycast)
+for (const [x0, y0, z0, x1, y1, z1, color] of LEVEL.boxes) {
+  const m = makeBox(x0, y0, z0, x1, y1, z1, color);
+  m.userData.level = true;
+  worldGroup.add(m);
+  levelMeshes.push(m);
+  // рёбра для читаемости (не участвуют в raycast)
+  const edges = new THREE.LineSegments(
+    new THREE.EdgesGeometry(m.geometry),
+    new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3 })
+  );
+  edges.position.copy(m.position);
+  worldGroup.add(edges);
+  levelSolids.push({ min: new V3(x0, y0, z0), max: new V3(x1, y1, z1) });
+}
+
+// Декорация финиша (флаг) — не твёрдая
+{
+  const pole = makeBox(4.9, 6, -46.05, 5.1, 9, -45.95, 0xdddddd);
+  pole.castShadow = false;
+  scene.add(pole);
+  const flag = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.2, 0.7),
+    new THREE.MeshStandardMaterial({ color: 0xff3b3b, side: THREE.DoubleSide })
+  );
+  flag.position.set(5.6, 8.4, -46);
+  scene.add(flag);
+}
+
+// Построенные игроком блоки: key "x,y,z" -> { obj, box, solid, group, kind }
+const built = new Map();
+let solids = [...levelSolids];  // все твёрдые боксы (уровень + построенные)
+let ladders = [];               // боксы лестниц (не твёрдые)
+let targets = [...levelMeshes]; // объекты для raycast
+let groupCounter = 0;
+
+function rebuildLists() {
+  solids = [...levelSolids];
+  ladders = [];
+  targets = [...levelMeshes];
+  for (const e of built.values()) {
+    if (e.solid) solids.push(e.box);
+    else ladders.push(e.box);
+    targets.push(e.obj);
+  }
+}
+
+function makeLadder(c, n) {
+  const g = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xd9c24a, roughness: 0.9 });
+  const alongZ = Math.abs(n.x) > 0.5;                // плоскость лестницы вдоль Z
+  g.position.set(c.x + 0.5 - n.x * 0.42, c.y + 0.5, c.z + 0.5 - n.z * 0.42);
+  const add = (w, h, d, px, py, pz) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(px, py, pz);
+    m.castShadow = true;
+    g.add(m);
+  };
+  for (const s of [-0.38, 0.38]) {                   // два рельса
+    alongZ ? add(0.08, 1, 0.08, 0, 0, s) : add(0.08, 1, 0.08, s, 0, 0);
+  }
+  for (let k = 0; k < 5; k++) {                      // перекладины
+    const y = -0.4 + k * 0.2;
+    alongZ ? add(0.08, 0.06, 0.76, 0, y, 0) : add(0.76, 0.06, 0.08, 0, y, 0);
+  }
+  return g;
+}
+
+function addBlock(c, groupId, n) {
+  const key = `${c.x},${c.y},${c.z}`;
+  const obj = c.kind === 'ladder'
+    ? makeLadder(c, n)
+    : makeBox(c.x, c.y, c.z, c.x + 1, c.y + c.h, c.z + 1, c.color);
+  obj.userData.key = key;
+  worldGroup.add(obj);
+  built.set(key, {
+    obj,
+    box: { min: new V3(c.x, c.y, c.z), max: new V3(c.x + 1, c.y + c.h, c.z + 1) },
+    solid: c.kind !== 'ladder',
+    group: groupId,
+    kind: c.kind,
+  });
+}
+
+function disposeObj(obj) {
+  obj.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material) o.material.dispose();
+  });
+}
+
+function removeGroup(groupId) {
+  for (const [k, e] of built) {
+    if (e.group === groupId) {
+      worldGroup.remove(e.obj);
+      disposeObj(e.obj);
+      built.delete(k);
+    }
+  }
+  rebuildLists();
+}
+
+// ================= Геометрия и коллизии =================
+function overlap(a, b) {
+  return a.min.x < b.max.x && a.max.x > b.min.x &&
+         a.min.y < b.max.y && a.max.y > b.min.y &&
+         a.min.z < b.max.z && a.max.z > b.min.z;
+}
+
+function playerBox(x, y, z, out = { min: new V3(), max: new V3() }) {
+  const hw = CFG.playerW / 2;
+  out.min.set(x - hw, y, z - hw);
+  out.max.set(x + hw, y + CFG.playerH, z + hw);
+  return out;
+}
+
+function approach(v, target, delta) {
+  if (v < target) return Math.min(v + delta, target);
+  return Math.max(v - delta, target);
+}
+
+// ================= Игрок =================
+const spawn = LEVEL.spawn;
+const player = {
+  pos: new V3(spawn.x, spawn.y, spawn.z),
+  vel: new V3(),
+  yaw: spawn.yaw, pitch: 0,
+  onGround: false, onLadder: false, wall: null,
+  coyote: 0, jumpBuf: 0, lock: 0, ladderOff: 0,
+  dashCd: 0, flipCd: 0, flipUsed: false, wallCd: 0,
+  flipT: -1, flipDir: 1,
+};
+
+function resetPlayer() {
+  const p = player;
+  p.pos.set(spawn.x, spawn.y, spawn.z);
+  p.vel.set(0, 0, 0);
+  p.yaw = spawn.yaw; p.pitch = 0;
+  p.onGround = false; p.onLadder = false; p.wall = null;
+  p.coyote = 0; p.jumpBuf = 0; p.lock = 0; p.ladderOff = 0;
+  p.dashCd = 0; p.flipCd = 0; p.flipUsed = false; p.wallCd = 0;
+  p.flipT = -1;
+}
+
+function forwardDir() { return new V3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); }
+function rightDir()   { return new V3(Math.cos(player.yaw), 0, -Math.sin(player.yaw)); }
+
+function inputDir() {
+  let f = 0, s = 0;
+  if (keys.KeyW) f += 1;
+  if (keys.KeyS) f -= 1;
+  if (keys.KeyD) s += 1;
+  if (keys.KeyA) s -= 1;
+  const d = new V3().addScaledVector(forwardDir(), f).addScaledVector(rightDir(), s);
+  if (d.lengthSq() > 0) d.normalize();
+  return d;
+}
+
+// Перемещение по одной оси с разрешением коллизий
+function moveAxis(axis, amount) {
+  const p = player;
+  const hw = CFG.playerW / 2;
+  p.pos[axis] += amount;
+  const b = { min: new V3(), max: new V3() };
+  for (const s of solids) {
+    playerBox(p.pos.x, p.pos.y, p.pos.z, b);
+    if (!overlap(b, s)) continue;
+
+    if (axis === 'y') {
+      if (amount > 0) p.pos.y = s.min.y - CFG.playerH;
+      else p.pos.y = s.max.y;
+      p.vel.y = 0;
+    } else {
+      // автоподъём на невысокие ступени (плиты)
+      const step = s.max.y - p.pos.y;
+      if (p.onGround && step > 0 && step <= CFG.stepUp) {
+        p.pos.y = s.max.y + 0.001;
+        continue;
+      }
+      if (axis === 'x') {
+        if (amount > 0) p.pos.x = s.min.x - hw - 0.0001;
+        else p.pos.x = s.max.x + hw + 0.0001;
+        p.vel.x = 0;
+      } else {
+        if (amount > 0) p.pos.z = s.min.z - hw - 0.0001;
+        else p.pos.z = s.max.z + hw + 0.0001;
+        p.vel.z = 0;
+      }
+    }
+  }
+}
+
+function probeGround() {
+  const p = player, hw = CFG.playerW / 2;
+  for (const s of solids) {
+    if (s.max.y > p.pos.y + 0.001 || s.max.y < p.pos.y - 0.06) continue;
+    if (p.pos.x + hw > s.min.x && p.pos.x - hw < s.max.x &&
+        p.pos.z + hw > s.min.z && p.pos.z - hw < s.max.z) return true;
+  }
+  return false;
+}
+
+// Возвращает нормаль от стены (куда отталкиваться) или null
+function probeWall() {
+  const p = player;
+  const b = { min: new V3(), max: new V3() };
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    playerBox(p.pos.x + dx * 0.06, p.pos.y, p.pos.z + dz * 0.06, b);
+    if (solids.some(s => overlap(b, s))) return { x: -dx, z: -dz };
+  }
+  return null;
+}
+
+function touchesLadder() {
+  if (player.ladderOff > 0 || ladders.length === 0) return false;
+  const b = playerBox(player.pos.x, player.pos.y, player.pos.z);
+  return ladders.some(l => overlap(b, l));
+}
+
+function inFinish(pos) {
+  const f = LEVEL.finish;
+  return pos.x >= f.minX && pos.x <= f.maxX && pos.z >= f.minZ && pos.z <= f.maxZ && pos.y >= f.minY;
+}
+
+// ================= Действия игрока =================
+function jumpInput() { player.jumpBuf = 0.15; }
+
+function dash() {
+  const p = player;
+  if (won || p.dashCd > 0) return;
+  const w = inputDir();
+  const dir = w.lengthSq() > 0 ? w : forwardDir();
+  p.vel.x = dir.x * CFG.dashSpeed;
+  p.vel.z = dir.z * CFG.dashSpeed;
+  p.lock = CFG.dashLock;
+  p.dashCd = CFG.dashCd;
+}
+
+// dir: -1 — сальто назад, +1 — сальто вперёд
+function flip(dir) {
+  const p = player;
+  if (won || p.flipCd > 0 || p.flipUsed) return;
+  const f = forwardDir();
+  p.flipUsed = true;
+  p.flipCd = CFG.flipCd;
+  p.flipT = 0;
+  p.flipDir = dir;
+  p.onGround = false;
+  p.coyote = 0;
+  if (dir < 0) {
+    p.vel.y = 9;
+    p.vel.x = -f.x * 6;
+    p.vel.z = -f.z * 6;
+  } else {
+    p.vel.y = 8;
+    p.vel.x = f.x * 8;
+    p.vel.z = f.z * 8;
+  }
+  p.lock = CFG.flipLock;
+}
+
+function physicsStep(dt) {
+  const p = player, v = p.vel;
+
+  p.coyote -= dt; p.jumpBuf -= dt; p.dashCd -= dt;
+  p.flipCd -= dt; p.wallCd -= dt; p.ladderOff -= dt;
+  p.lock = Math.max(0, p.lock - dt);
+
+  p.onLadder = touchesLadder();
+
+  // Горизонтальное движение
+  const wish = inputDir();
+  const speed = (keys.ShiftLeft || keys.ShiftRight) ? CFG.runSpeed : CFG.walkSpeed;
+  if (p.lock <= 0) {
+    const rate = p.onGround ? CFG.accelGround : CFG.accelAir;
+    v.x = approach(v.x, wish.x * speed, rate * dt);
+    v.z = approach(v.z, wish.z * speed, rate * dt);
+  }
+
+  // Вертикаль: гравитация или лестница
+  if (p.onLadder) {
+    v.y = keys.KeyW ? CFG.climbSpeed : keys.KeyS ? -CFG.climbSpeed : 0;
+  } else {
+    v.y = Math.max(v.y - CFG.gravity * dt, -45);
+  }
+
+  // Прыжки: обычный, с лестницы, от стены (отпрыжка)
+  if (p.jumpBuf > 0) {
+    if (p.onLadder) {
+      v.y = CFG.jumpV * 0.8;
+      p.ladderOff = CFG.ladderJumpOff;
+      p.jumpBuf = 0;
+    } else if (p.onGround || p.coyote > 0) {
+      v.y = CFG.jumpV;
+      p.jumpBuf = 0;
+      p.coyote = 0;
+      p.onGround = false;
+    } else if (p.wall && p.wallCd <= 0) {
+      v.x = p.wall.x * CFG.wallOut;
+      v.z = p.wall.z * CFG.wallOut;
+      v.y = CFG.wallUp;
+      p.jumpBuf = 0;
+      p.wallCd = CFG.wallCd;
+      p.lock = CFG.wallLock;
+      p.flipUsed = false;
+    }
+  }
+
+  // Перемещение и проверки
+  moveAxis('x', v.x * dt);
+  moveAxis('z', v.z * dt);
+  moveAxis('y', v.y * dt);
+
+  p.onGround = probeGround();
+  if (p.onGround) {
+    p.coyote = 0.1;
+    p.flipUsed = false;
+    p.wall = null;
+  } else {
+    p.wall = probeWall();
+    if (p.wall) p.flipUsed = false;
+  }
+}
+
+// ================= Инструменты =================
+let tool = 0;          // 0 кулаки, 1 блокер, 2 удалитель
+let blockIdx = 0;
+let punchT = -1;
+let won = false;
+let elapsed = 0;
+let locked = false;
+
+const TOOLS = ['Кулаки', 'Блокер', 'Удалитель'];
+
+const center = new THREE.Vector2(0, 0);
+const raycaster = new THREE.Raycaster();
+
+function castRay(maxDist) {
+  raycaster.far = maxDist;
+  raycaster.setFromCamera(center, camera);
+  const hits = raycaster.intersectObjects(targets, true);
+  return hits[0] || null;
+}
+
+// Корень объекта: построенный блок или уровень
+function rootOf(obj) {
+  let o = obj;
+  while (o) {
+    if (o.userData.key !== undefined || o.userData.level) return o;
+    o = o.parent;
+  }
+  return null;
+}
+
+// План постановки блока по попаданию луча
+function planPlacement(hit) {
+  if (!hit) return null;
+  const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  const p = hit.point;
+  const cx = Math.floor(p.x + n.x * 0.5);
+  const cy = Math.floor(p.y + n.y * 0.5);
+  const cz = Math.floor(p.z + n.z * 0.5);
+  const type = BLOCKS[blockIdx];
+  let cells = [];
+
+  if (type.id === 'wall') {
+    const alongZ = Math.abs(n.x) > 0.5;   // стена вдоль Z для боковых граней
+    for (let i = -1; i <= 1; i++) {
+      for (let j = 0; j < 2; j++) {
+        cells.push({ x: cx + (alongZ ? 0 : i), y: cy + j, z: cz + (alongZ ? i : 0), kind: 'cube', h: 1, color: type.color });
+      }
+    }
+  } else if (type.id === 'half') {
+    cells.push({ x: cx, y: cy, z: cz, kind: 'half', h: 0.5, color: type.color });
+  } else if (type.id === 'ladder') {
+    cells.push({ x: cx, y: cy, z: cz, kind: 'ladder', h: 1, color: type.color });
+  } else {
+    cells.push({ x: cx, y: cy, z: cz, kind: 'cube', h: 1, color: type.color });
+  }
+
+  let valid = true;
+  if (type.id === 'ladder' && Math.abs(n.y) > 0.5) valid = false; // лестница только на стену
+  const pb = playerBox(player.pos.x, player.pos.y, player.pos.z);
+  for (const c of cells) {
+    if (built.has(`${c.x},${c.y},${c.z}`)) { valid = false; break; }
+    const cb = { min: new V3(c.x, c.y, c.z), max: new V3(c.x + 1, c.y + c.h, c.z + 1) };
+    if (solids.some(s => overlap(cb, s))) { valid = false; break; }
+    if (c.kind !== 'ladder' && overlap(cb, pb)) { valid = false; break; }
+  }
+  return { cells, valid, n };
+}
+
+function boundsOf(cells) {
+  const min = new V3(Infinity, Infinity, Infinity), max = new V3(-Infinity, -Infinity, -Infinity);
+  for (const c of cells) {
+    min.set(Math.min(min.x, c.x), Math.min(min.y, c.y), Math.min(min.z, c.z));
+    max.set(Math.max(max.x, c.x + 1), Math.max(max.y, c.y + c.h), Math.max(max.z, c.z + 1));
+  }
+  return { min, max };
+}
+
+function doAction() {
+  if (won) return;
+  if (tool === 0) {
+    punchT = 0;
+    // здесь будет урон врагам (userData.enemy) на следующих уровнях
+    const hit = castRay(CFG.punchReach);
+    if (hit && rootOf(hit.object)?.userData.enemy) { /* урон */ }
+  } else if (tool === 1) {
+    const plan = planPlacement(castRay(CFG.reach));
+    if (plan && plan.valid) {
+      const gid = ++groupCounter;
+      for (const c of plan.cells) addBlock(c, gid, plan.n);
+      rebuildLists();
+    } else {
+      showMsg('Здесь нельзя поставить блок', 700);
+    }
+  } else if (tool === 2) {
+    const hit = castRay(CFG.reach);
+    if (!hit) return;
+    const root = rootOf(hit.object);
+    if (!root) return;
+    if (root.userData.level) { showMsg('Уровень нельзя разрушить', 700); return; }
+    const e = built.get(root.userData.key);
+    if (e) removeGroup(e.group);
+  }
+}
+
+function setTool(i) {
+  tool = i;
+  held.forEach((g, idx) => g.visible = idx === i);
+  updateHUD();
+}
+
+function cycleBlock(d) {
+  blockIdx = (blockIdx + d + BLOCKS.length) % BLOCKS.length;
+  updateHUD();
+}
+
+// ================= Руки и инструменты (вид от первого лица) =================
+const held = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
+held.forEach(g => camera.add(g));
+
+const skin = new THREE.MeshStandardMaterial({ color: 0xe0ac7e, roughness: 0.7 });
+const fistR = new THREE.Group();
+fistR.position.set(0.28, -0.3, -0.45);
+const fistRMesh = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.2), skin);
+fistR.add(fistRMesh);
+const fistL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.2), skin);
+fistL.position.set(-0.28, -0.3, -0.45);
+held[0].add(fistR, fistL);
+
+const blockerMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(0.2, 0.16, 0.32),
+  new THREE.MeshStandardMaterial({ color: 0x2d6cdf, roughness: 0.5 })
+);
+const emitter = new THREE.Mesh(
+  new THREE.BoxGeometry(0.1, 0.1, 0.06),
+  new THREE.MeshStandardMaterial({ color: 0x9ecbff, emissive: 0x3a7bd5 })
+);
+emitter.position.z = -0.19;
+held[1].add(blockerMesh, emitter);
+held[1].position.set(0.28, -0.28, -0.5);
+
+const removerMesh = new THREE.Mesh(
+  new THREE.BoxGeometry(0.2, 0.16, 0.3),
+  new THREE.MeshStandardMaterial({ color: 0xe0572b, roughness: 0.5 })
+);
+const nozzle = new THREE.Mesh(
+  new THREE.CylinderGeometry(0.04, 0.05, 0.22, 10),
+  new THREE.MeshStandardMaterial({ color: 0x222222 })
+);
+nozzle.rotation.x = Math.PI / 2;
+nozzle.position.z = -0.25;
+held[2].add(removerMesh, nozzle);
+held[2].position.set(0.28, -0.28, -0.5);
+
+// ================= Подсветка: призрак блока и цель удаления =================
+const ghost = new THREE.Mesh(
+  new THREE.BoxGeometry(1, 1, 1),
+  new THREE.MeshBasicMaterial({ color: 0x33ff66, transparent: true, opacity: 0.35, depthWrite: false })
+);
+const highlight = new THREE.Mesh(
+  new THREE.BoxGeometry(1, 1, 1),
+  new THREE.MeshBasicMaterial({ color: 0xff3333, transparent: true, opacity: 0.35, depthWrite: false })
+);
+ghost.visible = false; highlight.visible = false;
+scene.add(ghost, highlight);
+
+// ================= Декорация: небо, облака =================
+{
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, emissive: 0x222222 });
+  for (let i = 0; i < 25; i++) {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(8 + Math.random() * 10, 2, 6 + Math.random() * 6), cloudMat);
+    const a = Math.random() * Math.PI * 2, r = 120 + Math.random() * 60;
+    c.position.set(Math.cos(a) * r, 40 + Math.random() * 30, -40 + Math.sin(a) * r);
+    scene.add(c);
+  }
+}
+
+// ================= HUD =================
+const toolsEl = document.getElementById('tools');
+toolsEl.innerHTML = TOOLS.map((t, i) => `<div class="slot" id="slot${i}">${i + 1}. ${t}</div>`).join('');
+const timerEl = document.getElementById('timer');
+const blockInfoEl = document.getElementById('blockInfo');
+const msgEl = document.getElementById('msg');
+let msgTimer = null;
+
+function showMsg(text, ms = 1500) {
+  msgEl.textContent = text;
+  msgEl.style.opacity = 1;
+  clearTimeout(msgTimer);
+  if (ms !== Infinity) msgTimer = setTimeout(() => (msgEl.style.opacity = 0), ms);
+}
+
+function updateHUD() {
+  TOOLS.forEach((_, i) => document.getElementById(`slot${i}`).classList.toggle('active', i === tool));
+  blockInfoEl.style.display = tool === 1 ? 'block' : 'none';
+  blockInfoEl.textContent = `Блок: ${BLOCKS[blockIdx].name}  (Q/E или колесо)`;
+}
+
+// ================= Ввод =================
+const keys = {};
+addEventListener('keydown', e => {
+  if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+  if (e.repeat) return;
+  switch (e.code) {
+    case 'Space':   jumpInput(); break;
+    case 'KeyF':    dash(); break;
+    case 'KeyC':    flip(-1); break;
+    case 'KeyV':    flip(1); break;
+    case 'KeyR':    restart(); break;
+    case 'KeyQ':    cycleBlock(-1); break;
+    case 'KeyE':    cycleBlock(1); break;
+    case 'Digit1':  setTool(0); break;
+    case 'Digit2':  setTool(1); break;
+    case 'Digit3':  setTool(2); break;
+  }
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+const startEl = document.getElementById('start');
+startEl.addEventListener('click', () => canvas.requestPointerLock());
+
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === canvas;
+  startEl.style.display = locked ? 'none' : 'flex';
+  if (!locked) for (const k in keys) keys[k] = false;
+});
+
+document.addEventListener('mousemove', e => {
+  if (!locked) return;
+  player.yaw -= e.movementX * CFG.mouseSens;
+  player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - e.movementY * CFG.mouseSens));
+});
+
+canvas.addEventListener('mousedown', e => {
+  if (locked && e.button === 0) doAction();
+});
+
+addEventListener('wheel', e => {
+  if (tool === 1) cycleBlock(e.deltaY > 0 ? 1 : -1);
+}, { passive: true });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ================= Перезапуск и финиш =================
+function restart() {
+  for (const e of built.values()) { worldGroup.remove(e.obj); disposeObj(e.obj); }
+  built.clear();
+  rebuildLists();
+  won = false;
+  elapsed = 0;
+  resetPlayer();
+  showMsg('Перезапуск', 800);
+}
+
+// ================= Обновление камеры и рук =================
+function updateCamera(dt) {
+  const p = player;
+  if (p.flipT >= 0) {
+    p.flipT += dt / CFG.flipTime;
+    if (p.flipT >= 1) p.flipT = -1;
+  }
+  let flipOff = 0;
+  if (p.flipT >= 0) {
+    const t = p.flipT;
+    const e = t * t * (3 - 2 * t);       // плавность
+    flipOff = -p.flipDir * Math.PI * 2 * e;
+  }
+  camera.position.set(p.pos.x, p.pos.y + CFG.eye, p.pos.z);
+  camera.rotation.set(p.pitch + flipOff, p.yaw, 0, 'YXZ');
+  camera.updateMatrixWorld();
+}
+
+function updateHeld(dt) {
+  if (punchT >= 0) {
+    punchT += dt / 0.25;
+    if (punchT >= 1) punchT = -1;
+  }
+  const k = punchT >= 0 ? Math.sin(Math.PI * punchT) : 0;
+  fistR.position.z = -0.45 - k * 0.35;
+  fistR.position.y = -0.3 + k * 0.05;
+}
+
+function updateTargets() {
+  ghost.visible = false;
+  highlight.visible = false;
+  if (tool === 1) {
+    const plan = planPlacement(castRay(CFG.reach));
+    if (plan && plan.cells.length) {
+      const b = boundsOf(plan.cells);
+      ghost.position.copy(b.min).add(b.max).multiplyScalar(0.5);
+      ghost.scale.copy(b.max).sub(b.min);
+      ghost.material.color.set(plan.valid ? 0x33ff66 : 0xff3333);
+      ghost.visible = true;
+    }
+  } else if (tool === 2) {
+    const hit = castRay(CFG.reach);
+    const root = hit && rootOf(hit.object);
+    const e = root && root.userData.key !== undefined ? built.get(root.userData.key) : null;
+    if (e) {
+      highlight.position.copy(e.box.min).add(e.box.max).multiplyScalar(0.5);
+      highlight.scale.copy(e.box.max).sub(e.box.min).multiplyScalar(1.02);
+      highlight.visible = true;
+    }
+  }
+}
+
+// ================= Главный цикл =================
+function resetLevelUI() {
+  showMsg('Паркур: доберитесь до флага!', 2500);
+}
+resetPlayer();
+setTool(0);
+resetLevelUI();
+
+let last = performance.now() / 1000;
+function frame(ms) {
+  const now = ms / 1000;
+  const dt = Math.min(now - last, 0.05);
+  last = now;
+
+  if (locked && !won) {
+    elapsed += dt;
+    // физика с подшагами для точности
+    const steps = 4;
+    for (let i = 0; i < steps; i++) physicsStep(dt / steps);
+
+    const p = player;
+    if (p.pos.y < CFG.fallLimit) {
+      resetPlayer();
+      showMsg('Упал! Возврат на старт', 1200);
+    } else if (inFinish(p.pos)) {
+      won = true;
+      showMsg(`Финиш! Время: ${elapsed.toFixed(2)} c. Нажмите R, чтобы начать заново`, Infinity);
+    }
+  }
+
+  updateCamera(dt);
+  updateHeld(dt);
+  updateTargets();
+  timerEl.textContent = `${elapsed.toFixed(2)} c`;
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
