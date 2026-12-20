@@ -43,6 +43,8 @@
   #start .card { position: static; max-width: 640px; padding: 24px 28px; line-height: 1.6; }
   #start h1 { margin: 0 0 8px; font-size: 28px; }
   #start kbd { background: #fff; border: 2px solid #2b2b2b; border-radius: 5px; padding: 0 6px; font-family: monospace; }
+  #panel i.hint { background: #ffe27a; animation: pulse .8s ease-in-out infinite alternate; }
+  @keyframes pulse { to { transform: scale(1.12); } }
   @keyframes pop { 0% { transform: translate(-50%, 0) scale(.7); } 60% { transform: translate(-50%, 0) scale(1.08); } 100% { transform: translate(-50%, 0) scale(1); } }
   @keyframes shake { 0%,100% { transform: translate(-50%,0) rotate(0); } 25% { transform: translate(-50%,0) rotate(-6deg); } 75% { transform: translate(-50%,0) rotate(6deg); } }
 </style>
@@ -71,11 +73,10 @@
   <div id="tools"></div>
   <div id="panel" class="card">
     <div class="title">Управление</div>
-    <div class="row"><span class="keys"><i data-code="KeyW">W</i><i data-code="KeyA">A</i><i data-code="KeyS">S</i><i data-code="KeyD">D</i></span> ходьба</div>
-    <div class="row"><span class="keys"><i data-code="ShiftLeft">Shift</i></span> бег</div>
+    <div class="row"><span class="keys"><i data-code="KeyW">W</i><i data-code="KeyA">A</i><i data-code="KeyS">S</i><i data-code="KeyD">D</i></span> ходьба и бег</div>
     <div class="row"><span class="keys"><i data-code="Space">Space</i></span> прыжок / отпрыжка от стены</div>
     <div class="row"><span class="keys"><i data-code="KeyF">F</i></span> рывок</div>
-    <div class="row"><span class="keys"><i data-code="KeyC">C</i><i data-code="KeyV">V</i></span> сальто назад / вперёд</div>
+    <div class="row"><span class="keys"><i data-code="KeyC">C</i><i data-code="KeyV">V</i></span> сальто в воздухе: назад / вперёд</div>
     <div class="row"><span class="keys" id="digitKeys"></span> выбор инструмента</div>
     <div class="row"><span class="keys"><i data-code="KeyR">R</i></span> рестарт уровня</div>
     <div id="toolRows"></div>
@@ -88,10 +89,10 @@
     <div id="startText">Кликните, чтобы начать. Esc — пауза.</div>
     <p>
       Начните с туториала: он научит паркуру, строительству и бою.<br>
-      <kbd>W A S D</kbd> — ходьба &nbsp; <kbd>Shift</kbd> — бег &nbsp; <kbd>Space</kbd> — прыжок<br>
-      <kbd>F</kbd> — рывок &nbsp; <kbd>C</kbd> / <kbd>V</kbd> — сальто назад / вперёд<br>
+      <kbd>W A S D</kbd> — ходьба и бег &nbsp; <kbd>Space</kbd> — прыжок<br>
+      <kbd>F</kbd> — рывок &nbsp; <kbd>C</kbd> / <kbd>V</kbd> — сальто в воздухе<br>
       <kbd>1</kbd> Кулаки &nbsp; <kbd>2</kbd> Блокер &nbsp; <kbd>3</kbd> Удалитель<br>
-      <kbd>ЛКМ</kbd> — действие инструмента &nbsp; <kbd>Q</kbd>/<kbd>E</kbd> — тип блока<br>
+      <kbd>ЛКМ</kbd> — действие &nbsp; колесо мыши — тип блока<br>
       У вас 3 сердца. Враги и пули отнимают сердце и отбрасывают вас.<br>
       <kbd>R</kbd> — рестарт уровня &nbsp; <kbd>Esc</kbd> — пауза
     </p>
@@ -253,6 +254,12 @@ const TUTORIAL = {
   ],
   finish: { minX: -4, maxX: 4, minZ: -90, maxZ: -86, minY: 1.5 },
   zones: { Q: { minX: -3, maxX: 3, minZ: -56, maxZ: -53, minY: 1.5 } },
+  checkpoints: [
+    { zone: { minX: -4, maxX: 4, minZ: -46, maxZ: -39, minY: 1.5 }, spawn: { x: 0, y: 2, z: -42 } },
+    { zone: { minX: -4, maxX: 4, minZ: -58, maxZ: -52, minY: 1.5 }, spawn: { x: 0, y: 2, z: -55 } },
+    { zone: { minX: -4, maxX: 4, minZ: -72, maxZ: -68, minY: 1.5 }, spawn: { x: 3, y: 2, z: -72 } },
+    { zone: { minX: -4, maxX: 4, minZ: -81, maxZ: -78.5, minY: 1.5 }, spawn: { x: 3, y: 2, z: -80 } },
+  ],
   pickups: [
     { tool: 1, x: 0, y: 2, z: -42 },
     { tool: 2, x: 0, y: 2, z: -54.5 },
@@ -263,18 +270,20 @@ const TUTORIAL = {
     { type: 'strelok', x: 2.8, y: 2, z: -81 },
   ],
   steps: [
-    { title: 'Ходьба', text: 'Нажмите W, A, S, D и пройдите вперёд.', done: () => stats.moved > 4 },
-    { title: 'Прыжок', text: 'Space — прыжок. Перепрыгните провал.', done: () => stats.jumps > 0 },
-    { title: 'Бег и рывок', text: 'Shift — бег. F — рывок в сторону взгляда. Рывком перелетите провал.', done: () => stats.dashes > 0 },
-    { title: 'Сальто', text: 'C — сальто назад, V — сальто вперёд. Сделайте любое.', done: () => stats.flips > 0 },
-    { title: 'Отпрыжка от стены', text: 'Прыгайте между стенами шахты: Space у стены отталкивает вас вверх.', done: () => stats.wallJumps > 0 },
-    { title: 'Блокер', text: 'Подберите синий Блокер на платформе — он появится в панели (клавиша 2).', done: () => owned.has(1) },
-    { title: 'Строительство', text: 'Блокер (2) + ЛКМ ставит блок на грань, на которую смотрите. Постройте мост через провал.', done: () => stats.zones.has('Q') },
-    { title: 'Удалитель', text: 'Подберите оранжевый Удалитель (клавиша 3). ЛКМ удаляет построенный блок.', done: () => stats.blocksRemoved > 0 },
-    { title: 'Кулаки и Чувак', text: 'Кулаки (1) + ЛКМ — удар. Чувак толкает и бьёт: −1 сердце, но побеждается одним ударом.', done: () => stats.kills.has('chuvak') },
-    { title: 'Клякса', text: 'Клякса прыгает на вас: шип отнимает сердце. Бейте её сбоку или прыгните ей на спину — подбросит.', done: () => stats.kills.has('kliaksa') },
-    { title: 'Стрелок', text: 'Стрелок стреляет: пуля отнимает сердце. Прячьтесь за укрытием и подходите ближе.', done: () => stats.kills.has('strelok') },
-    { title: 'Финиш', text: 'Доберитесь до зелёного финиша — впереди Уровень 1!', done: () => false },
+    { title: 'Ходьба и бег', text: 'Вы бегаете всегда. Пройдите вперёд клавишами W A S D. Три сердца вверху — ваше здоровье.', hintKeys: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], done: () => stats.moved > 4 },
+    { title: 'Прыжок', text: 'Space — прыжок. Разбегитесь и прыгните, чтобы перепрыгнуть провал.', hintKeys: ['Space'], done: () => stats.jumps > 0 },
+    { title: 'Рывок', text: 'F — короткий рывок вперёд. Он поможет перелететь более широкий провал.', hintKeys: ['KeyF'], done: () => stats.dashes > 0 },
+    { title: 'Сальто', text: 'Сальто работает только в воздухе: прыгните и нажмите C (назад) или V (вперёд).', hintKeys: ['KeyC', 'KeyV'], done: () => stats.flips > 0 },
+    { title: 'Отпрыжка от стены', text: 'Прыгайте внутри шахты между красными стенами. Space у стены в воздухе — оттолкнётесь вверх.', hintKeys: ['Space'], done: () => stats.wallJumps > 0 },
+    { title: 'Возьмите Блокер', text: 'Подойдите к синему предмету на платформе и возьмите его. Он появится в панели.', hintKeys: [], done: () => owned.has(1) },
+    { title: 'Постройте блок', text: 'Блокер (клавиша 2). ЛКМ ставит блок на поверхность, на которую вы смотрите. Колесо мыши меняет тип блока.', hintKeys: ['Digit2', 'Mouse0'], done: () => stats.blocksPlaced > 0 },
+    { title: 'Постройте мост', text: 'Провал слишком широк. Ставьте блоки один за другим, пока не доберётесь до другой платформы.', hintKeys: ['Mouse0'], done: () => stats.zones.has('Q') },
+    { title: 'Возьмите Удалитель', text: 'Подойдите к оранжевому предмету и возьмите его. Нажмите 3, чтобы выбрать Удалитель.', hintKeys: ['Digit3'], done: () => owned.has(2) },
+    { title: 'Удалите блок', text: 'ЛКМ по построенному блоку удаляет его. Блоки уровня удалить нельзя.', hintKeys: ['Mouse0'], done: () => stats.blocksRemoved > 0 },
+    { title: 'Кулаки и Чувак', text: 'Кулаки (1), ЛКМ — удар по врагу перед вами. Чувак толкает и бьёт (−1 сердце), но падает с одного удара.', hintKeys: ['Digit1', 'Mouse0'], done: () => stats.kills.has('chuvak') },
+    { title: 'Клякса', text: 'Шип Кляксы отнимает сердце, когда она прыгает на вас. Прыгните ей на спину — подбросит, а потом бейте сбоку (два удара).', hintKeys: ['Mouse0'], done: () => stats.kills.has('kliaksa') },
+    { title: 'Стрелок', text: 'Стрелок стреляет жёлтыми пулями (−1 сердце). Прячьтесь за укрытием, подходите и бейте (два удара).', hintKeys: ['Mouse0'], done: () => stats.kills.has('strelok') },
+    { title: 'Финиш', text: 'Вы готовы! Доберитесь до зелёного финиша — впереди Уровень 1.', hintKeys: [], done: () => false },
   ],
 };
 
@@ -525,8 +534,9 @@ let shakeT = 0;         // тряска камеры
 
 let bobT = 0, landDip = 0, dashFov = 0, wasOnGround = true;
 
+let currentSpawn = null;
 function resetPlayer() {
-  const p = player, s = LEVEL.spawn;
+  const p = player, s = currentSpawn;
   p.pos.set(s.x, s.y, s.z);
   p.vel.set(0, 0, 0);
   p.yaw = s.yaw; p.pitch = 0;
@@ -585,7 +595,7 @@ function dash() {
 
 function flip(dir) {
   const p = player;
-  if (won || dead || p.flipCd > 0 || p.flipUsed) return;
+  if (won || dead || p.onGround || p.flipCd > 0 || p.flipUsed) return;
   const f = forwardDir();
   p.flipUsed = true;
   p.flipCd = CFG.flipCd;
@@ -612,7 +622,7 @@ function physicsStep(dt) {
   p.onLadder = touchesLadder();
 
   const wish = inputDir();
-  const speed = (keys.ShiftLeft || keys.ShiftRight) ? CFG.runSpeed : CFG.walkSpeed;
+  const speed = CFG.runSpeed;   // бег включён всегда
   if (p.lock <= 0) {
     const rate = p.onGround ? CFG.accelGround : CFG.accelAir;
     v.x = approach(v.x, wish.x * speed, rate * dt);
@@ -723,58 +733,90 @@ let pickups = [];
 const bulletGeo = new THREE.SphereGeometry(0.12, 8, 6);
 const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffd400 });
 
-// Стикмен: фаза ходьбы меняет положение рук и ног
+// Стикмен: фаза ходьбы меняет положение рук и ног; заливка и обводка
 function drawStick(ctx, shooter, ph) {
-  const col = shooter ? '#e63946' : '#ff8c1a';
   const s = Math.sin(ph), bob = Math.abs(Math.cos(ph)) * 3;
-  const line = (x1, y1, x2, y2) => { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
-  const figure = (color, w) => {
-    ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(64, 40 - bob, 20, 0, Math.PI * 2); ctx.stroke();
-    line(64, 60 - bob, 64, 120 - bob);
-    line(64, 80 - bob, 64 - 20 * s, 108 - bob);
-    if (shooter) line(64, 80 - bob, 100, 96 - bob);
-    else line(64, 80 - bob, 64 + 20 * s, 106 - bob);
-    line(64, 120 - bob, 64 + 22 * s, 176);
-    line(64, 120 - bob, 64 - 22 * s, 176);
+  const ink = '#2b2b2b';
+  const body = shooter ? '#e63946' : '#ff8c1a';
+  const hip = [64, 120 - bob], shoulder = [64, 80 - bob];
+  const legA = [64 + 22 * s, 176], legB = [64 - 22 * s, 176];
+  const armA = [64 - 20 * s, 108 - bob];
+  const armB = shooter ? [100, 96 - bob] : [64 + 20 * s, 106 - bob];
+  const limbs = [[hip, legA], [hip, legB], [shoulder, armA], [shoulder, armB]];
+  const strokeLimbs = (c, w) => {
+    ctx.strokeStyle = c; ctx.lineWidth = w;
+    for (const [a, b] of limbs) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
   };
   ctx.clearRect(0, 0, 128, 192);
-  figure('#2b2b2b', 13);
-  figure(col, 7);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  strokeLimbs(ink, 14);
+  strokeLimbs(body, 8);
+  // корпус
+  ctx.beginPath();
+  ctx.moveTo(50, 62 - bob); ctx.quadraticCurveTo(64, 54 - bob, 78, 62 - bob);
+  ctx.lineTo(72, 122 - bob); ctx.lineTo(56, 122 - bob); ctx.closePath();
+  ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.stroke();
+  // голова
+  ctx.beginPath(); ctx.arc(64, 40 - bob, 20, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff8ec'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.stroke();
+  // лицо: глаза, брови, рот
+  ctx.fillStyle = ink;
+  ctx.beginPath(); ctx.arc(57, 38 - bob, 2.6, 0, Math.PI * 2); ctx.arc(71, 38 - bob, 2.6, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = ink; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(52, 31 - bob); ctx.lineTo(60, 34 - bob); ctx.moveTo(76, 31 - bob); ctx.lineTo(68, 34 - bob); ctx.stroke();
+  ctx.beginPath(); ctx.arc(64, 49 - bob, 5, 0.2, Math.PI - 0.2); ctx.stroke();
   if (shooter) {
-    ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 9; line(96, 98 - bob, 124, 88 - bob);
-    ctx.strokeStyle = '#555555'; ctx.lineWidth = 5; line(96, 98 - bob, 124, 88 - bob);
-    ctx.fillStyle = '#555555'; ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.arc(64, 40 - bob, 22, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    // шлем с козырьком
+    ctx.beginPath(); ctx.arc(64, 40 - bob, 22, Math.PI, 0); ctx.closePath();
+    ctx.fillStyle = '#4a4f57'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 3.5; ctx.stroke();
     ctx.fillRect(40, 38 - bob, 48, 5); ctx.strokeRect(40, 38 - bob, 48, 5);
+    // винтовка
+    ctx.strokeStyle = ink; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.moveTo(44, 94 - bob); ctx.lineTo(124, 86 - bob); ctx.stroke();
+    ctx.strokeStyle = '#6b7280'; ctx.lineWidth = 5; ctx.stroke();
+  } else {
+    // шапка
+    ctx.beginPath(); ctx.arc(64, 40 - bob, 21, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 3.5; ctx.stroke();
   }
 }
 
-// Черепаха: ходьба — ноги перебирают; jump — поджатые ноги, шип вперёд
+// Черепаха: ходьба — ноги перебирают; jump — поджатые ноги
 function drawTurtle(ctx, ph, jump) {
-  const teal = '#2ec4b6', dark = '#1b7f77';
+  const teal = '#2ec4b6', dark = '#17776f', light = '#7fe6dc', ink = '#2b2b2b';
   const s = Math.sin(ph);
-  ctx.clearRect(0, 0, 160, 110);
   const lift = jump ? -8 : 0;
-  ctx.lineWidth = 4; ctx.strokeStyle = '#2b2b2b';
-  ctx.fillStyle = dark;
-  const legs = jump ? [[44, 80], [60, 82], [100, 82], [116, 80]] :
+  ctx.clearRect(0, 0, 160, 110);
+  ctx.lineWidth = 4; ctx.strokeStyle = ink; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  // ноги
+  const legs = jump ? [[44, 82], [60, 84], [100, 84], [116, 82]] :
     [[40, 90 + s * 4], [62, 96 - s * 4], [100, 96 + s * 4], [122, 90 - s * 4]];
-  for (const [x, y] of legs) {
-    ctx.beginPath(); ctx.ellipse(x, y, 9, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  }
-  ctx.fillStyle = teal;
+  ctx.fillStyle = dark;
+  for (const [x, y] of legs) { ctx.beginPath(); ctx.ellipse(x, y, 9, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  // голова с глазом и улыбкой
   const hx = 146, hy = 66 + lift + (jump ? -4 : 0);
-  ctx.beginPath(); ctx.arc(hx, hy, 13, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#2b2b2b';
-  ctx.beginPath(); ctx.arc(hx + 4, hy - 3, 2.5, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = teal;
+  ctx.fillStyle = teal; ctx.beginPath(); ctx.ellipse(hx, hy, 14, 12, 0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(hx + 4, hy - 3, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(hx + 5, hy - 3, 1.8, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(hx + 2, hy + 4, 4, 0.2, Math.PI - 0.6); ctx.stroke();
+  // панцирь с бликом
+  ctx.fillStyle = teal; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.ellipse(74, 66 + lift, 60, 34, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = dark; ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.ellipse(74, 66 + lift, 36, 18, 0, 0, Math.PI * 2); ctx.stroke();
-  ctx.fillStyle = '#222222'; ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 3;
-  const sp = 6 + lift;
-  ctx.beginPath(); ctx.moveTo(74, sp); ctx.lineTo(62, sp + 34); ctx.lineTo(86, sp + 34); ctx.closePath();
+  ctx.fillStyle = light; ctx.globalAlpha = 0.7;
+  ctx.beginPath(); ctx.ellipse(60, 52 + lift, 26, 9, -0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
+  // пластины-шестиугольники
+  ctx.strokeStyle = dark; ctx.lineWidth = 2.5;
+  const hex = (x, y, r) => {
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); }
+    ctx.closePath(); ctx.stroke();
+  };
+  for (const [x, y] of [[56, 66], [76, 58], [96, 66], [66, 84], [88, 84]]) hex(x, y + lift, 9);
+  // шип
+  ctx.fillStyle = '#ff5a5a'; ctx.strokeStyle = ink; ctx.lineWidth = 3;
+  const sp = 8 + lift;
+  ctx.beginPath(); ctx.moveTo(72, sp); ctx.lineTo(60, sp + 30); ctx.lineTo(84, sp + 30); ctx.closePath();
   ctx.fill(); ctx.stroke();
 }
 
@@ -994,12 +1036,13 @@ function punch() {
 function spawnPickups() {
   pickups = [];
   for (const p of LEVEL.pickups || []) {
-    const m = makeBox(p.x - 0.25, p.y, p.z - 0.25, p.x + 0.25, p.y + 0.5, p.z + 0.25, TOOL_COLORS[p.tool]);
-    m.position.y = p.y + 0.25;
-    m.userData.baseY = p.y + 0.25;
-    worldGroup.add(m);
-    levelObjs.push(m);
-    pickups.push({ tool: p.tool, mesh: m, x: p.x, y: p.y, z: p.z, taken: false });
+    const sp = new THREE.Sprite(pickMat[p.tool]);
+    sp.scale.set(0.9, 0.9, 1);
+    sp.position.set(p.x, p.y + 0.7, p.z);
+    sp.userData.baseY = p.y + 0.7;
+    worldGroup.add(sp);
+    levelObjs.push(sp);
+    pickups.push({ tool: p.tool, mesh: sp, x: p.x, y: p.y, z: p.z, taken: false });
   }
 }
 
@@ -1017,31 +1060,88 @@ function checkPickups() {
   }
 }
 
-// ================= Инструменты в руках =================
+// ================= Инструменты игрока: 2D-спрайты =================
+function rr(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawFist(ctx) {
+  const ink = '#2b2b2b';
+  ctx.clearRect(0, 0, 96, 96);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = ink; ctx.lineWidth = 4;
+  ctx.fillStyle = '#8a8f98';
+  rr(ctx, 18, 66, 60, 24, 6); ctx.fill(); ctx.stroke();        // рукав
+  ctx.fillStyle = '#f6dcc0';
+  rr(ctx, 6, 38, 22, 30, 9); ctx.fill(); ctx.stroke();         // большой палец
+  rr(ctx, 16, 14, 64, 58, 18); ctx.fill(); ctx.stroke();       // кулак
+  ctx.lineWidth = 3;
+  for (const y of [30, 46]) { ctx.beginPath(); ctx.moveTo(30, y); ctx.lineTo(72, y); ctx.stroke(); }
+}
+
+function drawBlocker(ctx) {
+  const ink = '#2b2b2b';
+  ctx.clearRect(0, 0, 96, 96);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = ink; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(48, 34); ctx.lineTo(48, 14); ctx.stroke();      // антенна
+  ctx.fillStyle = '#ffd54a'; ctx.beginPath(); ctx.arc(48, 12, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#2d6cdf'; rr(ctx, 12, 34, 72, 44, 10); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#6f9cf0'; rr(ctx, 18, 40, 60, 10, 4); ctx.fill();
+  ctx.fillStyle = '#9ecbff'; ctx.beginPath(); ctx.arc(60, 64, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(60, 64, 5, 0, Math.PI * 2); ctx.fill();
+  ctx.lineWidth = 3;
+  for (const y of [60, 68, 76]) { ctx.beginPath(); ctx.moveTo(22, y); ctx.lineTo(40, y); ctx.stroke(); }
+}
+
+function drawRemover(ctx) {
+  const ink = '#2b2b2b';
+  ctx.clearRect(0, 0, 96, 96);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.strokeStyle = ink; ctx.lineWidth = 4;
+  ctx.fillStyle = '#7a2e14'; rr(ctx, 30, 62, 16, 22, 6); ctx.fill(); ctx.stroke();   // рукоятка
+  ctx.fillStyle = '#333333'; rr(ctx, 62, 46, 26, 16, 5); ctx.fill(); ctx.stroke();   // сопло
+  ctx.fillStyle = '#e0572b'; rr(ctx, 12, 30, 62, 38, 10); ctx.fill(); ctx.stroke();  // корпус
+  ctx.fillStyle = '#ffe27a'; ctx.beginPath(); ctx.arc(26, 44, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.lineWidth = 3;
+  for (const x of [40, 52]) { ctx.beginPath(); ctx.moveTo(x, 38); ctx.lineTo(x, 62); ctx.stroke(); }
+}
+
+const toolTex = [canvasTex(96, 96, drawFist), canvasTex(96, 96, drawBlocker), canvasTex(96, 96, drawRemover)];
+const heldMat = i => new THREE.SpriteMaterial({ map: toolTex[i], transparent: true, alphaTest: 0.1, depthTest: false, depthWrite: false });
+const pickMat = [0, 1, 2].map(i => new THREE.SpriteMaterial({ map: toolTex[i], transparent: true, alphaTest: 0.1 }));
+
+// Спрайты в руках: висят на камере, поверх мира
 const held = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
 held.forEach(g => camera.add(g));
 
-const skin = pencil({ color: 0xf4f4f4 });
-const fistR = new THREE.Group();
-fistR.position.set(0.28, -0.3, -0.45);
-fistR.add(new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.2), skin));
-const fistL = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.14, 0.2), skin);
-fistL.position.set(-0.28, -0.3, -0.45);
+const fistR = new THREE.Sprite(heldMat(0));
+fistR.scale.set(0.42, 0.42, 1);
+fistR.position.set(0.3, -0.3, -0.5);
+fistR.renderOrder = 10;
+const fistL = new THREE.Sprite(heldMat(0));
+fistL.scale.set(-0.42, 0.42, 1);
+fistL.position.set(-0.3, -0.3, -0.5);
+fistL.renderOrder = 10;
 held[0].add(fistR, fistL);
 
-const blockerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.32), pencil({ color: 0x2d6cdf }));
-const emitter = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.06), pencil({ color: 0x9ecbff }));
-emitter.position.z = -0.19;
-held[1].add(blockerMesh, emitter);
-held[1].position.set(0.28, -0.28, -0.5);
+const blockerSpr = new THREE.Sprite(heldMat(1));
+blockerSpr.scale.set(0.5, 0.5, 1);
+blockerSpr.position.set(0.3, -0.28, -0.5);
+blockerSpr.renderOrder = 10;
+held[1].add(blockerSpr);
 
-const removerMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.16, 0.3), pencil({ color: 0xe0572b }));
-const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 0.22, 10), pencil({ color: 0x333333 }));
-nozzle.rotation.x = Math.PI / 2;
-nozzle.position.z = -0.25;
-held[2].add(removerMesh, nozzle);
-held[2].position.set(0.28, -0.28, -0.5);
-held.forEach(g => addOutline(g, 0.012));
+const removerSpr = new THREE.Sprite(heldMat(2));
+removerSpr.scale.set(0.5, 0.5, 1);
+removerSpr.position.set(0.3, -0.28, -0.5);
+removerSpr.renderOrder = 10;
+held[2].add(removerSpr);
 
 const ghost = new THREE.Mesh(
   new THREE.BoxGeometry(1, 1, 1),
@@ -1206,14 +1306,17 @@ function updateHeld(dt) {
   }
   const k = punchT >= 0 ? Math.sin(Math.PI * punchT) : 0;
   const hs = Math.hypot(player.vel.x, player.vel.z);
-  const sway = player.onGround ? Math.sin(bobT * 1.0) * Math.min(hs, 9) * 0.004 : 0;
+  const sway = player.onGround ? Math.sin(bobT) * Math.min(hs, 9) * 0.004 : 0;
   const rise = player.onGround ? 0 : 0.05;
-  fistR.position.z = -0.45 - k * 0.35;
-  fistR.position.y = -0.3 + k * 0.05 + rise + sway;
-  fistL.position.y = -0.3 + rise - sway;
-  fistR.rotation.x = -k * 0.6;
-  for (let i = 1; i < 3; i++) held[i].position.y = (i === 1 ? -0.28 : -0.28) + rise + sway;
-  for (let i = 0; i < 3; i++) held[i].rotation.z = Math.sin(bobT) * 0.02 * (player.onGround ? 1 : 0);
+  const idle = Math.sin(performance.now() / 500) * 0.01;
+  // удар: кулак уходит вперёд и поворачивается
+  fistR.position.set(0.3 - k * 0.05, -0.3 + rise + sway + k * 0.05, -0.5 - k * 0.3);
+  fistR.material.rotation = -k * 0.4;
+  const sc = 0.42 + k * 0.08;
+  fistR.scale.set(sc, sc, 1);
+  fistL.position.y = -0.3 + rise - sway + idle;
+  blockerSpr.position.y = -0.28 + rise + sway + idle;
+  removerSpr.position.y = -0.28 + rise + sway + idle;
 }
 
 // Новые блоки «всплывают», пружиня
@@ -1302,6 +1405,7 @@ function loadLevel(idx) {
 
   for (const b of bullets) scene.remove(b.mesh);
   bullets = [];
+  currentSpawn = LEVEL.spawn;
   spawnPickups();
   spawnEnemies();
   resetPlayer();
@@ -1364,7 +1468,7 @@ function renderPanel() {
   const rows = {
     0: `<div class="row"><span class="keys"><i data-mouse="0">ЛКМ</i></span> удар кулаком</div>`,
     1: `<div class="row"><span class="keys"><i data-mouse="0">ЛКМ</i></span> поставить блок</div>
-        <div class="row"><span class="keys"><i data-code="KeyQ">Q</i><i data-code="KeyE">E</i></span> тип блока (или колесо)</div>`,
+        <div class="row"><span class="keys">колесо</span> тип блока</div>`,
     2: `<div class="row"><span class="keys"><i data-mouse="0">ЛКМ</i></span> удалить построенный блок</div>`,
   };
   document.getElementById('toolRows').innerHTML =
@@ -1377,8 +1481,14 @@ function updateHUD() {
 }
 
 // Диалог туториала: печатается по буквам, показывает прогресс
+function setHint(list) {
+  document.querySelectorAll('#panel [data-code]').forEach(el => el.classList.toggle('hint', list.includes(el.dataset.code)));
+  document.querySelectorAll('#panel [data-mouse]').forEach(el => el.classList.toggle('hint', list.includes('Mouse' + el.dataset.mouse)));
+}
+
+// Диалог туториала: печатается по буквам, подсвечивает нужные клавиши
 function updateTutorial(dt) {
-  if (!LEVEL.steps) { tutorEl.style.display = 'none'; return; }
+  if (!LEVEL.steps) { tutorEl.style.display = 'none'; setHint([]); return; }
   tutorEl.style.display = 'block';
   if (stepIdx < LEVEL.steps.length && LEVEL.steps[stepIdx].done()) {
     stepIdx++;
@@ -1392,6 +1502,7 @@ function updateTutorial(dt) {
   if (tutorTyped < text.length) tutorTyped = Math.min(text.length, tutorTyped + dt * 45);
   tutorTextEl.textContent = text.slice(0, Math.floor(tutorTyped));
   tutorBarEl.style.width = `${(stepIdx / LEVEL.steps.length) * 100}%`;
+  setHint(s ? (s.hintKeys || []) : []);
 }
 
 // ================= Ввод =================
@@ -1410,8 +1521,6 @@ addEventListener('keydown', e => {
     case 'KeyC':    flip(-1); break;
     case 'KeyV':    flip(1); break;
     case 'KeyR':    restart(); break;
-    case 'KeyQ':    cycleBlock(-1); break;
-    case 'KeyE':    cycleBlock(1); break;
     case 'Digit1':  setTool(0); break;
     case 'Digit2':  setTool(1); break;
     case 'Digit3':  setTool(2); break;
@@ -1505,6 +1614,7 @@ function frame(ms) {
         } else if (inZone(player.pos, LEVEL.finish)) {
           onFinish();
         }
+        for (const cp of LEVEL.checkpoints || []) if (inZone(player.pos, cp.zone)) currentSpawn = cp.spawn;
         if (LEVEL.zones) {
           for (const [name, z] of Object.entries(LEVEL.zones)) if (inZone(player.pos, z)) stats.zones.add(name);
         }
