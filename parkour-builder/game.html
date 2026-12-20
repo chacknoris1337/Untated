@@ -56,7 +56,18 @@
 </div>
 
 <script type="module">
-import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+// Загрузка three.js с несколькими запасными CDN
+const CDN_URLS = [
+  'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
+  'https://unpkg.com/three@0.160.0/build/three.module.js',
+  'https://esm.sh/three@0.160.0',
+];
+let THREE = null;
+for (const url of CDN_URLS) {
+  try { THREE = await import(url); break; }
+  catch (err) { console.warn('three.js не загрузился с', url, err); }
+}
+if (!THREE) throw new Error('three.js не загрузился ни с одного CDN');
 
 const V3 = THREE.Vector3;
 
@@ -680,6 +691,7 @@ addEventListener('keydown', e => {
     case 'KeyC':    flip(-1); break;
     case 'KeyV':    flip(1); break;
     case 'KeyR':    restart(); break;
+    case 'Escape':  if (locked) pauseGame(); break;
     case 'KeyQ':    cycleBlock(-1); break;
     case 'KeyE':    cycleBlock(1); break;
     case 'Digit1':  setTool(0); break;
@@ -690,18 +702,45 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { keys[e.code] = false; });
 
 const startEl = document.getElementById('start');
-startEl.addEventListener('click', () => canvas.requestPointerLock());
+let fallbackMode = false;      // захват мыши недоступен — вращение по позиции курсора
+let lastX = null, lastY = null;
+
+function pauseGame() {
+  locked = false;
+  for (const k in keys) keys[k] = false;
+  startEl.style.display = 'flex';
+  document.getElementById('startText').textContent = 'Пауза. Кликните, чтобы продолжить. Esc — пауза.';
+}
+
+function startPlay() {
+  locked = true;
+  lastX = null; lastY = null;
+  startEl.style.display = 'none';
+  try {
+    const r = canvas.requestPointerLock();
+    if (r && r.catch) r.catch(() => { fallbackMode = true; });
+  } catch (e) { fallbackMode = true; }
+  // если захват мыши не сработал (например, в iframe без разрешения) — играем без него
+  setTimeout(() => { if (locked && !document.pointerLockElement) fallbackMode = true; }, 400);
+}
+window.gameStart = startPlay;
 
 document.addEventListener('pointerlockchange', () => {
-  locked = document.pointerLockElement === canvas;
-  startEl.style.display = locked ? 'none' : 'flex';
-  if (!locked) for (const k in keys) keys[k] = false;
+  if (!document.pointerLockElement && !fallbackMode && locked) pauseGame();
 });
 
 document.addEventListener('mousemove', e => {
   if (!locked) return;
-  player.yaw -= e.movementX * CFG.mouseSens;
-  player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - e.movementY * CFG.mouseSens));
+  let dx, dy;
+  if (document.pointerLockElement) {
+    dx = e.movementX; dy = e.movementY;
+  } else {
+    if (lastX === null) { lastX = e.clientX; lastY = e.clientY; }
+    dx = e.clientX - lastX; dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+  }
+  player.yaw -= dx * CFG.mouseSens;
+  player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - dy * CFG.mouseSens));
 });
 
 canvas.addEventListener('mousedown', e => {
@@ -819,6 +858,26 @@ function frame(ms) {
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+window.gameReady = true;
+</script>
+<script>
+// Запасной обработчик: работает даже если модуль игры не загрузился
+const startBox = document.getElementById('start');
+function startFallback() {
+  if (window.gameStart) { window.gameStart(); return; }
+  document.getElementById('startText').textContent =
+    'Не удалось загрузить three.js (нет доступа к CDN). Проверьте интернет и обновите страницу.';
+}
+startBox.addEventListener('click', startFallback);
+addEventListener('keydown', e => {
+  if (startBox.style.display !== 'none' && (e.code === 'Enter' || e.code === 'Space')) startFallback();
+});
+setTimeout(() => {
+  if (!window.gameReady) {
+    document.getElementById('startText').textContent =
+      'Игра не загрузилась (three.js недоступен). Проверьте интернет и обновите страницу.';
+  }
+}, 10000);
 </script>
 </body>
 </html>
