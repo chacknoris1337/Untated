@@ -16,6 +16,7 @@
   .card { position: absolute; background: #fffdf6; border: 2px solid #2b2b2b; border-radius: 10px 14px 12px 16px; box-shadow: 3px 4px 0 #2b2b2b; padding: 8px 12px; }
   #info { top: 12px; left: 12px; font-size: 14px; line-height: 1.4; }
   #timer { top: 12px; right: 12px; font-size: 22px; font-variant-numeric: tabular-nums; }
+  #online { top: 56px; right: 12px; font-size: 16px; }
   #combo { position: absolute; top: 50px; right: 12px; font-size: 26px; font-weight: bold; color: #e63946; opacity: 0; transition: opacity .2s; text-shadow: 2px 2px 0 #fff; }
   #combo.pop { animation: pop .3s ease-out; }
   #hearts { top: 10px; left: 50%; transform: translateX(-50%); font-size: 30px; color: #d62828; letter-spacing: 6px; padding: 2px 16px; }
@@ -125,6 +126,7 @@
   </div>
   <div id="hearts" class="card"></div>
   <div id="timer" class="card">0.00 c</div>
+  <div id="online" class="card" style="display:none"></div>
   <div id="combo"></div>
   <div id="blockInfo" class="card"></div>
   <div id="crosshair"></div>
@@ -174,6 +176,7 @@
       <button id="btnResume" class="mbtn primary" style="display:none">▶ Продолжить</button>
       <button id="btnRestart" class="mbtn" style="display:none">↺ Рестарт уровня</button>
       <button id="btnSettings" class="mbtn">⚙ Настройки</button>
+      <button id="btnMulti" class="mbtn">👥 Мультиплеер: выкл</button>
     </div>
     <p class="pcOnly">
       Начните с туториала: он научит паркуру, строительству и бою.<br>
@@ -1903,6 +1906,142 @@ let fallbackMode = false;
 let lastX = null, lastY = null;
 const startEl = document.getElementById('start');
 
+// ================= Мультиплеер (локальный сервер server.js) =================
+// Совместное присутствие: видно других игроков на том же уровне. Враги у каждого свои.
+const mp = { ws: null, id: null, online: 0, remote: new Map(), sendT: 0, connecting: false };
+const btnMulti = document.getElementById('btnMulti');
+const onlineEl = document.getElementById('online');
+
+function mpName() {
+  let n = null;
+  try { n = localStorage.getItem('pb-name'); } catch (e) { /* нет доступа */ }
+  if (!n) {
+    n = 'Игрок ' + (1 + Math.floor(Math.random() * 99));
+    try { localStorage.setItem('pb-name', n); } catch (e) { /* игнор */ }
+  }
+  return n;
+}
+
+function mpSetButton() {
+  btnMulti.textContent = mp.ws ? `👥 Мультиплеер: вкл (${mp.online})` : '👥 Мультиплеер: выкл';
+}
+
+// Простой «карандашный» человечек для других игроков с подписью
+function buildRemoteModel(color, name) {
+  const root = new THREE.Group();
+  const J = {};
+  J.legL = limb(root, -0.15, 0.8, 0, 0.26, 0.8, 0.26, 0x3a3a3a);
+  J.legR = limb(root, 0.15, 0.8, 0, 0.26, 0.8, 0.26, 0x3a3a3a);
+  box3(root, 0.5, 0.52, 0.3, color, 0, 1.06, 0);
+  J.armL = limb(root, -0.36, 1.28, 0, 0.18, 0.56, 0.18, color);
+  J.armR = limb(root, 0.36, 1.28, 0, 0.18, 0.56, 0.18, color);
+  box3(root, 0.4, 0.38, 0.4, SKIN, 0, 1.51, 0);
+  box3(root, 0.07, 0.07, 0.04, INK, -0.1, 1.54, 0.21);
+  box3(root, 0.07, 0.07, 0.04, INK, 0.1, 1.54, 0.21);
+  box3(root, 0.42, 0.1, 0.42, 0x1d1d22, 0, 1.7, 0);                 // кепка
+  const tex = canvasTex(256, 64, c => {
+    c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.lineWidth = 7; c.strokeStyle = '#ffffff'; c.strokeText(name, 128, 34);
+    c.fillStyle = '#2b2b2b'; c.fillText(name, 128, 34);
+  });
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  sp.scale.set(1.9, 0.475, 1);
+  sp.position.set(0, 2.15, 0);
+  root.add(sp);
+  return { root, J };
+}
+
+const MP_COLORS = [0x2d6cdf, 0xe0572b, 0x4cd964, 0x8e5cd9, 0xffd166, 0x2ec4b6];
+
+function mpSyncRemote(list) {
+  const seen = new Set();
+  for (const p of list) {
+    seen.add(p.id);
+    let r = mp.remote.get(p.id);
+    if (!r) {
+      const color = MP_COLORS[p.id % MP_COLORS.length];
+      const m = buildRemoteModel(color, p.name);
+      m.root.position.set(p.x, p.y, p.z);
+      scene.add(m.root);
+      r = { obj: m.root, J: m.J, animT: 0, name: p.name };
+      mp.remote.set(p.id, r);
+    }
+    r.tx = p.x; r.ty = p.y; r.tz = p.z;
+    r.yaw = p.yaw; r.lvl = p.lvl; r.dead = p.dead;
+  }
+  for (const [id, r] of mp.remote) {
+    if (!seen.has(id)) { scene.remove(r.obj); mp.remote.delete(id); }
+  }
+}
+
+function mpClearRemote() {
+  for (const r of mp.remote.values()) scene.remove(r.obj);
+  mp.remote.clear();
+}
+
+// Вызывается каждый кадр: отправка своего состояния и плавное движение других игроков
+function mpTick(dt) {
+  if (!mp.ws || mp.ws.readyState !== 1) return;
+  mp.sendT -= dt;
+  if (mp.sendT <= 0 && LEVEL) {
+    mp.sendT = 0.1;
+    mp.ws.send(JSON.stringify({
+      t: 'st', lvl: levelIdx,
+      x: +player.pos.x.toFixed(3), y: +player.pos.y.toFixed(3), z: +player.pos.z.toFixed(3),
+      yaw: +player.yaw.toFixed(3), hp, dead: !!dead, tool,
+    }));
+  }
+  for (const r of mp.remote.values()) {
+    const o = r.obj.position;
+    const dx = r.tx - o.x, dy = r.ty - o.y, dz = r.tz - o.z;
+    if (Math.hypot(dx, dy, dz) > 6) { o.set(r.tx, r.ty, r.tz); }          // телепорт (возрождение)
+    else { const k = Math.min(1, dt * 12); o.x += dx * k; o.y += dy * k; o.z += dz * k; }
+    const mv = Math.hypot(dx, dz);
+    r.animT += Math.min(mv, 1) * dt * 9;
+    const sw = mv > 0.05 ? Math.sin(r.animT) : 0;
+    r.J.legL.rotation.x = sw * 0.6; r.J.legR.rotation.x = -sw * 0.6;
+    r.J.armL.rotation.x = -sw * 0.5; r.J.armR.rotation.x = sw * 0.5;
+    r.obj.rotation.y = r.yaw + Math.PI;
+    r.obj.visible = r.lvl === levelIdx && !r.dead;
+  }
+}
+
+function mpConnect() {
+  if (mp.ws) return;
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  let ws;
+  try { ws = new WebSocket(`${proto}//${location.host}/ws`); }
+  catch (e) { document.getElementById('startText').textContent = 'Мультиплеер недоступен в этом браузере.'; return; }
+  mp.ws = ws; mp.connecting = true; mpSetButton();
+  document.getElementById('startText').textContent = 'Подключаюсь к серверу…';
+  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', name: mpName() }));
+  ws.onmessage = e => {
+    let m = null;
+    try { m = JSON.parse(e.data); } catch (err) { return; }
+    if (m.t === 'hello') {
+      mp.id = m.id; mp.connecting = false;
+      onlineEl.style.display = '';
+      document.getElementById('startText').textContent = 'Мультиплеер включён: вы видите других игроков на своём уровне.';
+    } else if (m.t === 'players') {
+      mp.online = m.online;
+      mpSyncRemote(m.list);
+      onlineEl.textContent = `👥 Онлайн: ${m.online}`;
+      mpSetButton();
+    }
+  };
+  ws.onclose = () => {
+    const failed = mp.connecting;
+    mp.ws = null; mp.id = null; mp.online = 0; mp.connecting = false;
+    mpClearRemote();
+    onlineEl.style.display = 'none';
+    mpSetButton();
+    if (failed) document.getElementById('startText').textContent = 'Не удалось подключиться к серверу. Запустите: node server.js в папке parkour-builder.';
+    else document.getElementById('startText').textContent = 'Мультиплеер отключён.';
+  };
+}
+
+btnMulti.addEventListener('click', () => { if (mp.ws) mp.ws.close(); else mpConnect(); });
+
 // ================= Меню и настройки =================
 const menuMain = document.getElementById('menuMain');
 const menuSettings = document.getElementById('menuSettings');
@@ -2243,6 +2382,7 @@ function frame(ms) {
   updateHeld(dt);
   updateTargets();
   updateTutorial(dt);
+  mpTick(dt);
   timerEl.textContent = `${elapsed.toFixed(2)} c`;
   renderer.render(scene, camera);
   requestAnimationFrame(frame);
