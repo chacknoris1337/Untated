@@ -1,16 +1,21 @@
-// Parkour Builder: локальный сервер игры + мультиплеер (WebSocket) без внешних зависимостей.
+// Parkour Builder: локальный сервер игры + мультиплеер.
+// Только HTTP (без WebSocket и внешних зависимостей), поэтому работает и через прокси
+// предпросмотра в песочнице.
 // Запуск:  node server.js            (порт 8080, или PORT=xxxx node server.js)
-// Раздаёт game.html и принимает WebSocket на пути /ws.
+//
+// Раздаёт статику (game.html) и API:
+//   POST /api/sync   тело: { id?, name, state? }  -> { id, online, list }
+//                    клиент шлёт своё состояние ~10 раз в секунду и получает список остальных игроков
+//   POST /api/leave  тело: { id }                 -> { ok: true }
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 
 const ROOT = __dirname;
 const PORT = Number(process.env.PORT) || 8080;
 const HOST = '0.0.0.0';
-const TICK_MS = 100;        // рассылка состояний 10 раз в секунду
-const STALE_MS = 5000;      // игрок без обновлений дольше 5 с считается отключившимся
+const STALE_MS = 4000;         // игрок без запросов дольше 4 с считается отключившимся
+const MAX_BODY = 8192;
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -23,11 +28,94 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
 };
 
-// ---------- HTTP: статика ----------
+// ---------- состояние игроков ----------
+const players = new Map();   // id -> { id, name, state, seen }
+let nextId = 1;
+
+const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
+const clean = (v, max) => String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, '').slice(0, max);
+
+function sanitizeState(s) {
+  if (!s || typeof s !== 'object') return null;
+  return {
+    lvl: Math.max(0, Math.min(99, Math.floor(num(s.lvl)))),
+    x: num(s.x), y: num(s.y), z: num(s.z), yaw: num(s.yaw),
+    hp: Math.max(0, Math.min(9, Math.floor(num(s.hp, 3)))),
+    dead: !!s.dead,
+    tool: Math.max(0, Math.min(2, Math.floor(num(s.tool)))),
+  };
+}
+
+function prune(now) {
+  for (const [id, p] of players) if (now - p.seen > STALE_MS) players.delete(id);
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on('data', c => {
+      size += c.length;
+      if (size > MAX_BODY) { reject(new Error('too large')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => {
+      try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}')); }
+      catch (e) { reject(e); }
+    });
+    req.on('error', reject);
+  });
+}
+
+function sendJSON(res, code, obj) {
+  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+async function handleApi(req, res, urlPath) {
+  if (req.method !== 'POST') { sendJSON(res, 405, { error: 'POST only' }); return; }
+  let body;
+  try { body = await readBody(req); }
+  catch (e) { sendJSON(res, 400, { error: 'bad json' }); return; }
+
+  const now = Date.now();
+  prune(now);
+
+  if (urlPath === '/api/sync') {
+    let p = players.get(Number(body.id));
+    if (!p) {
+      p = { id: nextId++, name: 'Игрок', state: null, seen: now };
+      players.set(p.id, p);
+    }
+    p.name = clean(body.name, 16) || 'Игрок';
+    const st = sanitizeState(body.state);
+    if (st) p.state = st;
+    p.seen = now;
+    const list = [];
+    for (const o of players.values()) {
+      if (o.id === p.id || !o.state) continue;
+      list.push({ id: o.id, name: o.name, ...o.state });
+    }
+    sendJSON(res, 200, { id: p.id, online: players.size, list });
+    return;
+  }
+
+  if (urlPath === '/api/leave') {
+    players.delete(Number(body.id));
+    sendJSON(res, 200, { ok: true, online: players.size });
+    return;
+  }
+
+  sendJSON(res, 404, { error: 'unknown api' });
+}
+
+// ---------- HTTP ----------
 const server = http.createServer((req, res) => {
-  let urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
-  if (urlPath === '/') urlPath = '/game.html';
-  const file = path.normalize(path.join(ROOT, urlPath));
+  const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+
+  if (urlPath.startsWith('/api/')) { handleApi(req, res, urlPath); return; }
+
+  let filePath = urlPath === '/' ? '/game.html' : urlPath;
+  const file = path.normalize(path.join(ROOT, filePath));
   if (!file.startsWith(ROOT + path.sep) && file !== ROOT) {
     res.writeHead(403); res.end('Forbidden'); return;
   }
@@ -38,118 +126,6 @@ const server = http.createServer((req, res) => {
   });
 });
 
-// ---------- WebSocket: минимальная реализация (текстовые кадры) ----------
-const clients = new Map();   // id -> client
-let nextId = 1;
-
-function sendText(client, obj) {
-  if (client.closed) return;
-  const payload = Buffer.from(JSON.stringify(obj), 'utf8');
-  const len = payload.length;
-  let header;
-  if (len < 126) header = Buffer.from([0x81, len]);
-  else if (len < 65536) { header = Buffer.alloc(4); header[0] = 0x81; header[1] = 126; header.writeUInt16BE(len, 2); }
-  else { header = Buffer.alloc(10); header[0] = 0x81; header[1] = 127; header.writeUInt32BE(0, 2); header.writeUInt32BE(len, 6); }
-  client.socket.write(Buffer.concat([header, payload]));
-}
-
-function closeClient(client) {
-  if (client.closed) return;
-  client.closed = true;
-  clients.delete(client.id);
-  try { client.socket.end(); } catch (e) { /* ignore */ }
-}
-
-function clean(v, max) {
-  return String(v == null ? '' : v).replace(/[\u0000-\u001f<>]/g, '').slice(0, max);
-}
-const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
-
-function handleMessage(client, msg) {
-  if (!msg || typeof msg !== 'object') return;
-  if (msg.t === 'hello') {
-    client.name = clean(msg.name, 16) || 'Игрок';
-    sendText(client, { t: 'hello', id: client.id });
-  } else if (msg.t === 'st') {
-    client.state = {
-      lvl: Math.max(0, Math.min(99, Math.floor(num(msg.lvl)))),
-      x: num(msg.x), y: num(msg.y), z: num(msg.z), yaw: num(msg.yaw),
-      hp: Math.max(0, Math.min(9, Math.floor(num(msg.hp, 3)))),
-      dead: !!msg.dead,
-      tool: Math.max(0, Math.min(2, Math.floor(num(msg.tool)))),
-    };
-    client.seen = Date.now();
-  }
-}
-
-// Разбор входящих кадров клиента (всегда маскированы)
-function onData(client, chunk) {
-  client.buf = Buffer.concat([client.buf, chunk]);
-  while (client.buf.length >= 2) {
-    const b0 = client.buf[0], b1 = client.buf[1];
-    const op = b0 & 0x0f;
-    const masked = (b1 & 0x80) !== 0;
-    let len = b1 & 0x7f;
-    let off = 2;
-    if (len === 126) { if (client.buf.length < 4) return; len = client.buf.readUInt16BE(2); off = 4; }
-    else if (len === 127) { if (client.buf.length < 10) return; len = client.buf.readUInt32BE(6); off = 10; }
-    if (len > 65536) { closeClient(client); return; }   // слишком большой кадр
-    const maskLen = masked ? 4 : 0;
-    if (client.buf.length < off + maskLen + len) return;
-    let payload = client.buf.subarray(off + maskLen, off + maskLen + len);
-    if (masked) {
-      const mask = client.buf.subarray(off, off + 4);
-      payload = Buffer.from(payload);
-      for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4];
-    }
-    client.buf = client.buf.subarray(off + maskLen + len);
-
-    if (op === 0x1) {                       // текст
-      let msg = null;
-      try { msg = JSON.parse(payload.toString('utf8')); } catch (e) { /* игнор */ }
-      handleMessage(client, msg);
-    } else if (op === 0x8) {                // закрытие
-      closeClient(client); return;
-    } else if (op === 0x9) {                // ping -> pong
-      client.socket.write(Buffer.from([0x8a, 0x00]));
-    }
-  }
-}
-
-server.on('upgrade', (req, socket) => {
-  if ((req.url || '').split('?')[0] !== '/ws' || !req.headers['sec-websocket-key']) {
-    socket.destroy(); return;
-  }
-  const accept = crypto.createHash('sha1')
-    .update(req.headers['sec-websocket-key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11')
-    .digest('base64');
-  socket.write(
-    'HTTP/1.1 101 Switching Protocols\r\n' +
-    'Upgrade: websocket\r\nConnection: Upgrade\r\n' +
-    `Sec-WebSocket-Accept: ${accept}\r\n\r\n`
-  );
-  socket.setNoDelay(true);
-  const client = { id: nextId++, socket, buf: Buffer.alloc(0), name: 'Игрок', state: null, seen: Date.now(), closed: false };
-  clients.set(client.id, client);
-  socket.on('data', chunk => onData(client, chunk));
-  socket.on('error', () => closeClient(client));
-  socket.on('close', () => closeClient(client));
-});
-
-// Рассылка списка игроков всем подключённым
-setInterval(() => {
-  const now = Date.now();
-  const list = [];
-  for (const c of clients.values()) {
-    if (!c.state || now - c.seen > STALE_MS) continue;
-    list.push({ id: c.id, name: c.name, ...c.state });
-  }
-  for (const c of clients.values()) {
-    if (c.closed) continue;
-    sendText(c, { t: 'players', online: clients.size, list: list.filter(p => p.id !== c.id) });
-  }
-}, TICK_MS);
-
 server.listen(PORT, HOST, () => {
-  console.log(`Parkour Builder: http://localhost:${PORT}/game.html  (WebSocket: /ws)`);
+  console.log(`Parkour Builder: http://localhost:${PORT}/game.html  (мультиплеер: /api/sync)`);
 });

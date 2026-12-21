@@ -1908,7 +1908,7 @@ const startEl = document.getElementById('start');
 
 // ================= Мультиплеер (локальный сервер server.js) =================
 // Совместное присутствие: видно других игроков на том же уровне. Враги у каждого свои.
-const mp = { ws: null, id: null, online: 0, remote: new Map(), sendT: 0, connecting: false };
+const mp = { on: false, id: null, online: 0, remote: new Map(), sendT: 0, inFlight: false, fails: 0 };
 const btnMulti = document.getElementById('btnMulti');
 const onlineEl = document.getElementById('online');
 
@@ -1923,7 +1923,7 @@ function mpName() {
 }
 
 function mpSetButton() {
-  btnMulti.textContent = mp.ws ? `👥 Мультиплеер: вкл (${mp.online})` : '👥 Мультиплеер: выкл';
+  btnMulti.textContent = mp.on ? `👥 Мультиплеер: вкл (${mp.online})` : '👥 Мультиплеер: выкл';
 }
 
 // Простой «карандашный» человечек для других игроков с подписью
@@ -1979,17 +1979,48 @@ function mpClearRemote() {
   mp.remote.clear();
 }
 
-// Вызывается каждый кадр: отправка своего состояния и плавное движение других игроков
+// Вызывается каждый кадр: отправка своего состояния (HTTP) и плавное движение других игроков
+function mpSend() {
+  mp.inFlight = true;
+  fetch('api/sync', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      id: mp.id, name: mpName(),
+      state: LEVEL ? {
+        lvl: levelIdx,
+        x: +player.pos.x.toFixed(3), y: +player.pos.y.toFixed(3), z: +player.pos.z.toFixed(3),
+        yaw: +player.yaw.toFixed(3), hp, dead: !!dead, tool,
+      } : null,
+    }),
+  })
+    .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
+    .then(m => {
+      mp.fails = 0;
+      if (!mp.on) return;
+      const firstTime = mp.id === null;
+      mp.id = m.id;
+      mp.online = m.online;
+      mpSyncRemote(m.list);
+      onlineEl.style.display = '';
+      onlineEl.textContent = `👥 Онлайн: ${m.online}`;
+      if (firstTime) document.getElementById('startText').textContent = 'Мультиплеер включён: вы видите других игроков на своём уровне.';
+      mpSetButton();
+    })
+    .catch(() => {
+      mp.fails++;
+      if (mp.fails >= 5 && mp.on) {
+        mpDisconnect();
+        document.getElementById('startText').textContent = 'Нет связи с сервером мультиплеера. Проверьте, что сервер запущен (node server.js).';
+      }
+    })
+    .finally(() => { mp.inFlight = false; });
+}
+
 function mpTick(dt) {
-  if (!mp.ws || mp.ws.readyState !== 1) return;
-  mp.sendT -= dt;
-  if (mp.sendT <= 0 && LEVEL) {
-    mp.sendT = 0.1;
-    mp.ws.send(JSON.stringify({
-      t: 'st', lvl: levelIdx,
-      x: +player.pos.x.toFixed(3), y: +player.pos.y.toFixed(3), z: +player.pos.z.toFixed(3),
-      yaw: +player.yaw.toFixed(3), hp, dead: !!dead, tool,
-    }));
+  if (mp.on) {
+    mp.sendT -= dt;
+    if (mp.sendT <= 0 && !mp.inFlight) { mp.sendT = 0.1; mpSend(); }
   }
   for (const r of mp.remote.values()) {
     const o = r.obj.position;
@@ -2007,40 +2038,25 @@ function mpTick(dt) {
 }
 
 function mpConnect() {
-  if (mp.ws) return;
-  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  let ws;
-  try { ws = new WebSocket(`${proto}//${location.host}/ws`); }
-  catch (e) { document.getElementById('startText').textContent = 'Мультиплеер недоступен в этом браузере.'; return; }
-  mp.ws = ws; mp.connecting = true; mpSetButton();
+  if (mp.on) return;
+  mp.on = true; mp.id = null; mp.fails = 0; mp.sendT = 0;
+  mpSetButton();
   document.getElementById('startText').textContent = 'Подключаюсь к серверу…';
-  ws.onopen = () => ws.send(JSON.stringify({ t: 'hello', name: mpName() }));
-  ws.onmessage = e => {
-    let m = null;
-    try { m = JSON.parse(e.data); } catch (err) { return; }
-    if (m.t === 'hello') {
-      mp.id = m.id; mp.connecting = false;
-      onlineEl.style.display = '';
-      document.getElementById('startText').textContent = 'Мультиплеер включён: вы видите других игроков на своём уровне.';
-    } else if (m.t === 'players') {
-      mp.online = m.online;
-      mpSyncRemote(m.list);
-      onlineEl.textContent = `👥 Онлайн: ${m.online}`;
-      mpSetButton();
-    }
-  };
-  ws.onclose = () => {
-    const failed = mp.connecting;
-    mp.ws = null; mp.id = null; mp.online = 0; mp.connecting = false;
-    mpClearRemote();
-    onlineEl.style.display = 'none';
-    mpSetButton();
-    if (failed) document.getElementById('startText').textContent = 'Не удалось подключиться к серверу. Запустите: node server.js в папке parkour-builder.';
-    else document.getElementById('startText').textContent = 'Мультиплеер отключён.';
-  };
 }
 
-btnMulti.addEventListener('click', () => { if (mp.ws) mp.ws.close(); else mpConnect(); });
+function mpDisconnect() {
+  const id = mp.id;
+  mp.on = false; mp.id = null; mp.online = 0;
+  mpClearRemote();
+  onlineEl.style.display = 'none';
+  mpSetButton();
+  if (id !== null) {
+    fetch('api/leave', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }), keepalive: true }).catch(() => {});
+  }
+}
+
+btnMulti.addEventListener('click', () => { if (mp.on) { mpDisconnect(); document.getElementById('startText').textContent = 'Мультиплеер отключён.'; } else mpConnect(); });
+addEventListener('pagehide', () => { if (mp.on && mp.id !== null) mpDisconnect(); });
 
 // ================= Меню и настройки =================
 const menuMain = document.getElementById('menuMain');

@@ -4,7 +4,7 @@
 ```
 node server.js          # из корня репозитория
 # или: cd parkour-builder && node server.js
-# игра: http://localhost:8080/game.html, WebSocket: /ws
+# игра: http://localhost:8080/game.html (мультиплеер работает через HTTP: /api/sync)
 ```
 
 Сервер не требует установки зависимостей (только Node.js). В меню кнопка «👥 Мультиплеер» подключает к серверу:
