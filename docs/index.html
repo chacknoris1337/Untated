@@ -330,6 +330,7 @@ const ENEMY_DEFS = {
   chuvak:  { name: 'Чувак',   hp: 1, w: 0.7, h: 1.4, sw: 1.07, sh: 1.6 },
   kliaksa: { name: 'Клякса',  hp: 2, w: 1.2, h: 0.9, sw: 1.45, sh: 1.0 },
   strelok: { name: 'Стрелок', hp: 2, w: 0.7, h: 1.4, sw: 1.07, sh: 1.6 },
+  commander: { name: 'Коммандер', hp: 6, w: 1.3, h: 2.8, sw: 1.9, sh: 3.0 },
 };
 
 // Цвета: обычные объекты — серые карандашные, особые — цветные
@@ -467,8 +468,8 @@ const LEVEL2 = {
 };
 
 const LEVEL3 = {
-  name: 'Уровень 3 — Финал',
-  intro: 'Все враги вместе. Выбирайте, кого бить первым.',
+  name: 'Уровень 3 — Чуваки и Кляксы',
+  intro: 'Пока только чуваки и кляксы. Стрелки появятся позже.',
   spawn: { x: 0, y: 0, z: 2, yaw: 0 },
   boxes: [
     [-4, -1, -4,   4, 0,   4, G],
@@ -492,17 +493,82 @@ const LEVEL3 = {
   enemies: [
     { type: 'chuvak',  x: 0,  y: 0, z: -24, patrol: [-6, 6] },
     { type: 'kliaksa', x: 6,  y: 0, z: -26, patrol: [4, 10] },
-    { type: 'strelok', x: -9, y: 0, z: -10 },
     { type: 'chuvak',  x: 0,  y: 1, z: -40, patrol: [-5, 5] },
     { type: 'kliaksa', x: -5, y: 1, z: -36, patrol: [-7, -2] },
-    { type: 'strelok', x: 4,  y: 2, z: -50 },
+    { type: 'kliaksa', x: 4,  y: 2, z: -50, patrol: [-4, 4] },
     { type: 'chuvak',  x: -3, y: 3, z: -62, patrol: [-8, 2] },
-    { type: 'strelok', x: 7,  y: 3, z: -60 },
   ],
   steps: null,
 };
 
-const LEVELS = [TUTORIAL, LEVEL1, LEVEL2, LEVEL3];
+const LEVEL4 = {
+  name: 'Уровень 4 — Все враги',
+  intro: 'Чуваки, клякты и стрелки вместе.',
+  spawn: { x: 0, y: 0, z: 2, yaw: 0 },
+  boxes: [
+    [-4, -1, -4,   4, 0,   4, G],
+    [-4, -1, -12,  4, 0,  -6, G2],
+    [-3, -1, -18,  3, 1, -14, G],
+    [-3, -1, -24,  3, 2, -20, G2],
+    [-6, -1, -32,  6, 3, -26, G],
+    [-10,-1, -40, -4, 4, -36, G2],
+    [ 4, -1, -40, 10, 4, -36, G],
+    [-4, -1, -48,  4, 5, -44, G2],
+    [-3, -1, -54,  3, 6, -50, G],
+    [-8, -1, -60,  8, 6, -56, G2],
+    [-3, -1, -66,  3, 7, -62, G],
+    [-3, -1, -72,  3, 7, -68, G2],
+    [-4, -1, -80,  4, 7, -76, GREEN],
+  ],
+  finish: { minX: -4, maxX: 4, minZ: -80, maxZ: -76, minY: 6.5 },
+  zones: {},
+  checkpoints: [
+    { zone: { minX: -3, maxX: 3, minZ: -23, maxZ: -21, minY: 1.5 }, spawn: { x: 0, y: 3, z: -22 } },
+    { zone: { minX: -6, maxX: 6, minZ: -31, maxZ: -27, minY: 2.5 }, spawn: { x: 0, y: 4, z: -29 } },
+    { zone: { minX: -4, maxX: 4, minZ: -47, maxZ: -45, minY: 4.5 }, spawn: { x: 0, y: 6, z: -46 } },
+    { zone: { minX: -8, maxX: 8, minZ: -59, maxZ: -57, minY: 5.5 }, spawn: { x: 0, y: 7, z: -58 } },
+  ],
+  pickups: [],
+  enemies: [
+    { type: 'chuvak',  x: 0,  y: 3, z: -30, patrol: [-4, 4] },
+    { type: 'strelok', x: 5,  y: 3, z: -28 },
+    { type: 'kliaksa', x: -7, y: 4, z: -38, patrol: [-9, -5] },
+    { type: 'strelok', x: 7,  y: 4, z: -38 },
+    { type: 'chuvak',  x: 0,  y: 5, z: -46, patrol: [-3, 3] },
+    { type: 'kliaksa', x: -5, y: 6, z: -58, patrol: [-7, -2] },
+    { type: 'strelok', x: 6,  y: 6, z: -58 },
+  ],
+  steps: null,
+};
+
+// Босс: Коммандер. Выход (зелёный финиш) открывается после его победы — ворота падают.
+const LEVEL5 = {
+  name: 'Уровень 5 — Коммандер',
+  intro: 'Босс: Коммандер. Удары мечом — 2 урона. Выход откроется после победы.',
+  spawn: { x: 0, y: 0, z: 2, yaw: 0 },
+  boxes: [
+    [-4, -1, -4,   4, 0,   4, G],
+    [-3, -1, -10,  3, 0,  -4, G2],
+    [-10, -1, -40, 10, 0, -10, G],
+    [-6, -1, -22, -4, 2, -20, GS],
+    [ 4, -1, -28,  6, 2, -26, GS],
+    [-6, -1, -50,  6, 0, -41, G2],
+    [-4, -1, -50,  4, 0, -46, GREEN],
+  ],
+  gate: [-10, 0, -41, 10, 4, -40, RED],
+  finish: { minX: -4, maxX: 4, minZ: -50, maxZ: -46, minY: -0.5 },
+  zones: {},
+  checkpoints: [
+    { zone: { minX: -4, maxX: 4, minZ: -9, maxZ: -5, minY: -0.5 }, spawn: { x: 0, y: 1, z: -7 } },
+  ],
+  pickups: [],
+  enemies: [
+    { type: 'commander', x: 0, y: 0, z: -32 },
+  ],
+  steps: null,
+};
+
+const LEVELS = [TUTORIAL, LEVEL1, LEVEL2, LEVEL3, LEVEL4, LEVEL5];
 let LEVEL = null;
 let levelIdx = -1;
 
@@ -908,6 +974,7 @@ function respawnAfterDeath() {
   for (const b of bullets) scene.remove(b.mesh);
   bullets = [];
   spawnEnemies();
+  if (LEVEL.gate) setGate(false);   // босс снова жив — ворота закрыты
 }
 
 // ================= Враги =================
@@ -1015,6 +1082,28 @@ function buildEnemyModel(type) {
     } else {
       box3(root, 0.42, 0.1, 0.42, body, 0, 1.7, 0);               // шапка
     }
+  } else if (type === 'commander') {
+    // босс: длинная роба, широкая шляпа, гигантский меч
+    const robe = 0x2b3a67, trim = 0xd4a017, hat = 0x1d1d22, steel = 0xdcdcdc, boot = 0x2a2a2a;
+    J.legL = limb(root, -0.25, 0.8, 0, 0.3, 0.8, 0.3, boot);
+    J.legR = limb(root, 0.25, 0.8, 0, 0.3, 0.8, 0.3, boot);
+    box3(root, 1.4, 0.5, 1.0, robe, 0, 0.3, 0);                   // подол робы
+    box3(root, 1.05, 1.4, 0.75, robe, 0, 1.15, 0);                // роба
+    box3(root, 1.4, 0.1, 1.02, trim, 0, 0.56, 0);                 // золотая кайма
+    box3(root, 0.22, 1.3, 0.04, trim, 0, 1.15, 0.39);             // застёжка
+    J.armL = limb(root, -0.66, 2.0, 0, 0.28, 0.8, 0.28, robe);
+    J.armR = limb(root, 0.66, 2.0, 0, 0.28, 0.8, 0.28, robe);
+    box3(J.armL, 0.26, 0.26, 0.26, SKIN, 0, -0.86, 0);
+    box3(J.armR, 0.26, 0.26, 0.26, SKIN, 0, -0.86, 0);
+    box3(J.armR, 0.1, 2.2, 0.05, steel, 0, -1.96, 0);             // гигантский меч
+    box3(J.armR, 0.44, 0.1, 0.12, trim, 0, -0.84, 0);             // гарда
+    box3(root, 0.42, 0.44, 0.42, SKIN, 0, 2.35, 0);               // голова
+    box3(root, 0.08, 0.07, 0.04, INK, -0.1, 2.38, 0.22);          // глаза
+    box3(root, 0.08, 0.07, 0.04, INK, 0.1, 2.38, 0.22);
+    box3(root, 0.26, 0.16, 0.08, 0x4a4a4a, 0, 2.2, 0.2);          // борода
+    box3(root, 1.15, 0.08, 1.15, hat, 0, 2.6, 0);                 // широкая шляпа
+    box3(root, 0.55, 0.36, 0.55, hat, 0, 2.8, 0);                 // тулья
+    box3(root, 0.56, 0.06, 0.56, trim, 0, 2.66, 0);               // лента
   } else { // kliaksa: черепаха с шипом
     const teal = 0x2ec4b6, dark = 0x17776f;
     box3(root, 1.1, 0.34, 0.9, dark, 0, 0.5, 0);                  // брюхо
@@ -1065,6 +1154,7 @@ function spawnEnemies() {
      
       attacking: false, attackT: 0, flash: 0, squash: 0,
       animT: Math.random() * 4,
+      state: 'walk', stT: 0, atkCd: 1.2, lungeCd: 2.5, gapCd: 3, hitDone: false, ldx: 0, ldz: 0,
       dead: false, deadT: 0, removed: false,
     });
   }
@@ -1104,7 +1194,8 @@ function killEnemy(en) {
   stats.kills.add(en.type);
   combo++; comboT = 2.5; updateComboHud();
   burst(en.pos.x, en.pos.y + en.sh * 0.5, en.pos.z, { n: 26, color: 0xffa000, speed: 8, up: 4, size: 0.16, life: 0.7 });
-  showMsg(combo > 1 ? `${en.def.name} побеждён! КОМБО ×${combo}` : `${en.def.name} побеждён!`, 1000);
+  if (en.type === 'commander') { setGate(true); showMsg('Коммандер повержен! Выход открыт!', 3000); }
+  else showMsg(combo > 1 ? `${en.def.name} побеждён! КОМБО ×${combo}` : `${en.def.name} побеждён!`, 1000);
 }
 
 function updateEnemies(dt) {
@@ -1158,6 +1249,7 @@ function updateEnemies(dt) {
       }
     }
 
+    if (en.type === 'commander') updateCommander(en, dt, dx, dz, dist);
     en.blocked.x = false; en.blocked.z = false;
     moveAxis(en, 'x', en.vel.x * dt);
     moveAxis(en, 'z', en.vel.z * dt);
@@ -1205,6 +1297,7 @@ function updateEnemies(dt) {
         J.armR.rotation.x = sw * 0.7;
       }
     }
+    if (en.type === 'commander') bossPose(en, sw);
     const bob = moving ? Math.abs(sw) * 0.06 : Math.sin(performance.now() / 400 + en.animT) * 0.02;
     const sq = en.squash > 0 ? Math.sin(en.squash * 30) * 0.12 : 0;
     en.root.position.set(en.pos.x, en.pos.y + bob, en.pos.z);
@@ -1249,6 +1342,7 @@ function punch() {
     if (d > CFG.punchReach || Math.abs(en.pos.y - player.pos.y) > 2) continue;
     if (d > 0 && (dx * fwd.x + dz * fwd.z) / d < 0.4) continue;
     en.hp--;
+    if (en.type === 'commander' && en.hp > 0) { en.state = 'stagger'; en.stT = 0.45; }   // удар сбивает атаку босса
     en.flash = 0.15;
     en.squash = 0.25;
     en.vel.x += fwd.x * 5;
@@ -1561,12 +1655,103 @@ function updateTargets() {
   }
 }
 
+// ================= Ворота выхода (босс) =================
+let gateObj = null, gateSolid = null;
+function setGate(open) {
+  if (!LEVEL || !LEVEL.gate) return;
+  if (open) {
+    if (gateObj) { worldGroup.remove(gateObj); disposeObj(gateObj); gateObj = null; }
+    if (gateSolid) { const i = levelSolids.indexOf(gateSolid); if (i >= 0) levelSolids.splice(i, 1); gateSolid = null; }
+    rebuildLists();
+  } else if (!gateObj) {
+    const [x0, y0, z0, x1, y1, z1, color] = LEVEL.gate;
+    gateObj = makeBox(x0, y0, z0, x1, y1, z1, color);
+    worldGroup.add(gateObj);
+    gateSolid = { min: new V3(x0, y0, z0), max: new V3(x1, y1, z1) };
+    levelSolids.push(gateSolid);
+    rebuildLists();
+  }
+}
+
+// ================= Босс: Коммандер =================
+// Идёт на игрока; удар мечом с замахом (2 урона); выпад; рывок, если игрок далеко.
+function updateCommander(en, dt, dx, dz, dist) {
+  en.atkCd -= dt; en.lungeCd -= dt; en.gapCd -= dt;
+  const reachY = Math.abs(player.pos.y - en.pos.y) < 3;
+  const ux = dist > 0 ? dx / dist : en.face, uz = dist > 0 ? dz / dist : 0;
+  const inFront = dx * en.face > -0.3;
+  if (en.state === 'walk') {
+    if (en.onGround && dist > 9 && en.gapCd <= 0) {
+      en.state = 'rush'; en.stT = 0.9; en.hitDone = false; en.gapCd = 4.5; en.flash = 0.2;
+    } else if (dist < 2.8 && en.atkCd <= 0 && reachY) {
+      en.state = 'windup'; en.stT = 0.9;
+    } else if (dist >= 3.6 && dist <= 6.5 && en.lungeCd <= 0 && reachY) {
+      en.state = 'lungeWind'; en.stT = 0.6;
+    } else {
+      let vx = dist < 2.6 ? 0 : ux * 2.4, vz = dist < 2.6 ? 0 : uz * 2.4;
+      // не сходить с края
+      if (en.onGround && vx && !probeGroundAt(en.pos.x + Math.sign(vx) * (en.w / 2 + 0.3), en.pos.y, en.pos.z, 0.1)) vx = 0;
+      if (en.onGround && vz && !probeGroundAt(en.pos.x, en.pos.y, en.pos.z + Math.sign(vz) * (en.w / 2 + 0.3), 0.1)) vz = 0;
+      en.vel.x = vx; en.vel.z = vz;
+      en.face = dx >= 0 ? 1 : -1;
+    }
+  } else if (en.state === 'windup') {
+    en.vel.x = 0; en.vel.z = 0; en.face = dx >= 0 ? 1 : -1;
+    en.flash = Math.max(en.flash, 0.1);
+    en.stT -= dt;
+    if (en.stT <= 0) {
+      en.state = 'swing'; en.stT = 0.3;
+      if (!dead && dist < 3.0 && inFront && reachY) damagePlayer(2, en.pos.x, en.pos.z, 'Коммандер рубанул мечом! −2');
+      shakeT = Math.max(shakeT, 0.2);
+      burst(en.pos.x, en.pos.y + 1.5, en.pos.z, { n: 10, color: 0xdcdcdc, speed: 5 });
+    }
+  } else if (en.state === 'swing') {
+    en.vel.x = 0; en.vel.z = 0;
+    en.stT -= dt;
+    if (en.stT <= 0) { en.state = 'walk'; en.atkCd = 1.6; }
+  } else if (en.state === 'lungeWind') {
+    en.vel.x = 0; en.vel.z = 0; en.face = dx >= 0 ? 1 : -1;
+    en.flash = Math.max(en.flash, 0.1);
+    en.stT -= dt;
+    if (en.stT <= 0) { en.state = 'lunge'; en.stT = 0.4; en.hitDone = false; en.ldx = ux; en.ldz = uz; }
+  } else if (en.state === 'lunge') {
+    en.vel.x = en.ldx * 10; en.vel.z = en.ldz * 10;
+    if (!en.hitDone && dist < 2.4 && reachY) { en.hitDone = true; damagePlayer(2, en.pos.x, en.pos.z, 'Коммандер проткнул выпадом! −2'); }
+    en.stT -= dt;
+    if (en.stT <= 0) { en.state = 'walk'; en.lungeCd = 3.2; en.atkCd = 1.0; }
+  } else if (en.state === 'rush') {
+    en.vel.x = ux * 11; en.vel.z = uz * 11; en.face = dx >= 0 ? 1 : -1;
+    if (!en.hitDone && dist < 2.3 && reachY) { en.hitDone = true; damagePlayer(2, en.pos.x, en.pos.z, 'Коммандер сбил с ног! −2'); }
+    en.stT -= dt;
+    if (en.stT <= 0 || en.blocked.x || en.blocked.z) { en.state = 'walk'; en.gapCd = 4.5; en.vel.x = 0; en.vel.z = 0; }
+  } else if (en.state === 'stagger') {
+    en.vel.x = 0; en.vel.z = 0;
+    en.stT -= dt;
+    if (en.stT <= 0) en.state = 'walk';
+  }
+}
+
+// Поза босса: меч поднимается перед ударом, выбрасывается вперёд в выпаде
+function bossPose(en, sw) {
+  const J = en.model.J, s = en.state;
+  let r = -1.0 + sw * 0.05, l = sw * 0.4;
+  if (s === 'windup') { r = -2.9; l = -1.8; }
+  else if (s === 'swing') { r = -1.4; l = -0.6; }
+  else if (s === 'lungeWind') { r = -2.6; l = -1.4; }
+  else if (s === 'lunge' || s === 'rush') { r = -1.5; l = -0.9; }
+  else if (s === 'stagger') { r = -0.5; l = 0.3; }
+  J.armR.rotation.x = r;
+  J.armL.rotation.x = l;
+}
+
 // ================= Уровни =================
 function loadLevel(idx) {
   clearTimeout(nextTimer);
   nextTimer = null;
 
   for (const o of levelObjs) { worldGroup.remove(o); disposeObj(o); }
+  if (gateObj) { worldGroup.remove(gateObj); disposeObj(gateObj); }
+  gateObj = null; gateSolid = null;
   levelObjs = [];
   for (const e of built.values()) { worldGroup.remove(e.obj); disposeObj(e.obj); }
   built.clear();
@@ -1615,6 +1800,7 @@ function loadLevel(idx) {
   spawnEnemies();
   resetPlayer();
   rebuildLists();
+  if (LEVEL.gate) setGate(false);
 
   if (!owned.has(tool)) tool = 0;
   setTool(tool);
@@ -2028,7 +2214,7 @@ function frame(ms) {
           hp = Math.max(0, hp - 1);
           renderHearts();
           killPlayer(hp > 0 ? 'Вы упали! Возврат на старт' : 'Вы упали и погибли!');
-        } else if (inZone(player.pos, LEVEL.finish)) {
+        } else if (inZone(player.pos, LEVEL.finish) && !gateObj) {
           onFinish();
         }
         for (const cp of LEVEL.checkpoints || []) {
