@@ -775,6 +775,8 @@ const player = {
   coyote: 0, jumpBuf: 0, lock: 0, ladderOff: 0,
   dashCd: 0, flipCd: 0, flipUsed: false, wallCd: 0,
   flipT: -1, flipDir: 1,
+  local: true,
+  get alive() { return !dead; },
 };
 
 let hp = CFG.maxHp;
@@ -976,8 +978,7 @@ function respawnAfterDeath() {
   resetPlayer();
   for (const b of bullets) scene.remove(b.mesh);
   bullets = [];
-  spawnEnemies();
-  if (LEVEL.gate) setGate(false);   // босс снова жив — ворота закрыты
+  if (!mp.on) { spawnEnemies(); if (LEVEL.gate) setGate(false); }   // одиночная игра: босс снова жив, ворота закрыты
 }
 
 // ================= Враги =================
@@ -1141,13 +1142,15 @@ function canvasTex(w, h, draw) {
 function spawnEnemies() {
   for (const en of enemies) scene.remove(en.root);
   enemies = [];
-  for (const d of LEVEL.enemies || []) {
+  for (const [sid, d] of (LEVEL.enemies || []).entries()) {
     const def = ENEMY_DEFS[d.type];
     const model = buildEnemyModel(d.type);
     model.root.position.set(d.x, d.y, d.z);
     scene.add(model.root);
     enemies.push({
       type: d.type, def, model, root: model.root, mats: model.mats, hot: false,
+      sid, net: false, netPos: new V3(d.x, d.y, d.z), netF: 1, netOg: false, netVx: 0, netVz: 0,
+      netAtk: false, netSt: '', netHot: false, netDead: false,
       pos: new V3(d.x, d.y, d.z), vel: new V3(),
       w: def.w, h: def.h, sh: def.sh,
       hp: def.hp, dir: 1, face: 1,
@@ -1181,9 +1184,9 @@ function hasLOS(a, b) {
   return true;
 }
 
-function shoot(en) {
+function shoot(en, tg) {
   const from = new V3(en.pos.x + en.face * 0.3, en.pos.y + en.sh * 0.55, en.pos.z);
-  const to = new V3(player.pos.x, player.pos.y + 1.0, player.pos.z);
+  const to = new V3(tg.pos.x, tg.pos.y + 1.0, tg.pos.z);
   const dir = to.sub(from).normalize().multiplyScalar(14);
   const mesh = new THREE.Mesh(bulletGeo, bulletMat);
   mesh.position.copy(from);
@@ -1201,7 +1204,85 @@ function killEnemy(en) {
   else showMsg(combo > 1 ? `${en.def.name} побеждён! КОМБО ×${combo}` : `${en.def.name} побеждён!`, 1000);
 }
 
+function animateEnemy(en, dt) {
+    // анимация модели: шаг, прыжок, замах, покачивание
+    const moving = Math.abs(en.vel.x) > 0.1 && en.onGround;
+    if (moving) en.animT += dt * 7;
+    const air = !en.onGround;
+    const sw = moving ? Math.sin(en.animT) : 0;
+    const J = en.model.J;
+    if (en.type === 'kliaksa') {
+      J.legs.forEach((l, i) => { l.rotation.x = air || en.attacking ? -0.8 : (moving ? Math.sin(en.animT + (i % 2) * Math.PI) * 0.7 : 0); });
+      J.head.rotation.x = en.attacking ? -0.4 : 0;
+    } else {
+      J.legL.rotation.x = air ? -0.5 : sw * 0.6;
+      J.legR.rotation.x = air ? -0.5 : -sw * 0.6;
+      if (en.type === 'strelok') {
+        J.armL.rotation.x = -1.25;   // винтовка у плеча
+        J.armR.rotation.x = -1.25;
+      } else {
+        J.armL.rotation.x = -sw * 0.7;
+        J.armR.rotation.x = sw * 0.7;
+      }
+    }
+    if (en.type === 'commander') bossPose(en, sw);
+    const bob = moving ? Math.abs(sw) * 0.06 : Math.sin(performance.now() / 400 + en.animT) * 0.02;
+    const sq = en.squash > 0 ? Math.sin(en.squash * 30) * 0.12 : 0;
+    en.root.position.set(en.pos.x, en.pos.y + bob, en.pos.z);
+    en.root.rotation.y = en.face >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    en.root.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+    setHot(en, en.flash > 0);
+}
+
+// Цели врагов: локальный игрок и другие игроки уровня (их позиции — с сервера)
+function mpRemoteTargets() {
+  const out = [];
+  if (!mp.on) return out;
+  for (const r of mp.remote.values()) {
+    if (r.lvl !== levelIdx || r.dead) continue;
+    out.push({ local: false, id: r.id, alive: true, pos: new V3(r.tx, r.ty, r.tz), vel: new V3(), lock: 0, w: 0.6, h: 1.8 });
+  }
+  return out;
+}
+
+// Ближайшая живая цель
+function pickTarget(en, remotes) {
+  let best = dead ? null : player;
+  let bd = best ? Math.hypot(player.pos.x - en.pos.x, player.pos.z - en.pos.z) : Infinity;
+  for (const t of remotes) {
+    const d = Math.hypot(t.pos.x - en.pos.x, t.pos.z - en.pos.z);
+    if (d < bd) { bd = d; best = t; }
+  }
+  return best || player;
+}
+
+// Урон цели: локальному игроку — сразу, другому — событие серверу
+function hurt(tg, amount, sx, sz, msg) {
+  if (tg.local) return damagePlayer(amount, sx, sz, msg);
+  if (!tg.alive) return false;
+  mpEvent(tg.id, { t: 'hurt', dmg: amount, sx, sz, msg });
+  return true;
+}
+
+// Сетевой враг (на не-хосте): следует за снимком хоста
+function netEnemy(en, dt) {
+  const o = en.pos, t = en.netPos;
+  const dx = t.x - o.x, dy = t.y - o.y, dz = t.z - o.z;
+  if (Math.hypot(dx, dy, dz) > 5) o.copy(t);
+  else { const k = Math.min(1, dt * 14); o.x += dx * k; o.y += dy * k; o.z += dz * k; }
+  en.face = en.netF; en.onGround = en.netOg;
+  en.vel.x = en.netVx; en.vel.z = en.netVz; en.vel.y = 0;
+  en.attacking = en.netAtk; en.state = en.netSt;
+  en.flash = en.netHot ? Math.max(en.flash, 0.1) : Math.max(0, en.flash - dt);
+  en.squash = Math.max(0, en.squash - dt);
+  if (en.netDead && !en.dead) {
+    en.dead = true; en.deadT = 0.5; en.hp = 0;
+    if (en.type === 'commander') setGate(true);
+  }
+}
+
 function updateEnemies(dt) {
+  const remotes = mpRemoteTargets();
   for (const en of enemies) {
     if (en.dead) {
       // анимация гибели: падает, вращается и гаснет
@@ -1212,11 +1293,14 @@ function updateEnemies(dt) {
       if (en.deadT <= 0) { scene.remove(en.root); en.removed = true; }
       continue;
     }
+    en.net = mp.on && !mp.isHost;
+    if (en.net) { netEnemy(en, dt); animateEnemy(en, dt); continue; }
+    const tg = pickTarget(en, remotes);
     en.cool -= dt; en.jumpCd -= dt; en.shootCd -= dt;
     en.flash = Math.max(0, en.flash - dt);
     en.squash = Math.max(0, en.squash - dt);
     en.vel.y = Math.max(en.vel.y - CFG.gravity * dt, -45);
-    const dx = player.pos.x - en.pos.x, dz = player.pos.z - en.pos.z;
+    const dx = tg.pos.x - en.pos.x, dz = tg.pos.z - en.pos.z;
     const dist = Math.hypot(dx, dz);
 
     if (en.type === 'chuvak') {
@@ -1247,12 +1331,12 @@ function updateEnemies(dt) {
       en.face = dx >= 0 ? 1 : -1;
       if (dist < 22 && en.shootCd <= 0) {
         const a = new V3(en.pos.x, en.pos.y + en.sh * 0.55, en.pos.z);
-        const b = new V3(player.pos.x, player.pos.y + 1.0, player.pos.z);
-        if (hasLOS(a, b)) { shoot(en); en.shootCd = 1.8; }
+        const b = new V3(tg.pos.x, tg.pos.y + 1.0, tg.pos.z);
+        if (hasLOS(a, b)) { shoot(en, tg); en.shootCd = 1.8; }
       }
     }
 
-    if (en.type === 'commander') updateCommander(en, dt, dx, dz, dist);
+    if (en.type === 'commander') updateCommander(en, dt, dx, dz, dist, tg);
     en.blocked.x = false; en.blocked.z = false;
     moveAxis(en, 'x', en.vel.x * dt);
     moveAxis(en, 'z', en.vel.z * dt);
@@ -1260,53 +1344,27 @@ function updateEnemies(dt) {
     en.onGround = probeGroundAt(en.pos.x, en.pos.y, en.pos.z, en.w);
 
     // контакт с игроком
-    if (!dead && overlap(entBox(en), entBox(player))) {
-      const sd = player.pos.x >= en.pos.x ? 1 : -1;
+    if (tg.alive && overlap(entBox(en), entBox(tg))) {
+      const sd = tg.pos.x >= en.pos.x ? 1 : -1;
       if (en.type === 'chuvak' && en.cool <= 0) {
-        if (damagePlayer(1, en.pos.x, en.pos.z, 'Чувак толкнул!')) en.cool = 1.0;
+        if (hurt(tg, 1, en.pos.x, en.pos.z, 'Чувак толкнул!')) en.cool = 1.0;
       } else if (en.type === 'kliaksa') {
-        const feetAbove = player.pos.y >= en.pos.y + en.h * 0.7 && player.vel.y <= 0;
+        const feetAbove = tg.pos.y >= en.pos.y + en.h * 0.7 && tg.vel.y <= 0;
         if (feetAbove) {
-          player.vel.y = 11;             // прыжок на спину — подбрасывает
+          tg.vel.y = 11;             // прыжок на спину — подбрасывает
           en.cool = 0.3;
         } else if (en.attacking) {
-          if (damagePlayer(1, en.pos.x, en.pos.z, 'Клякса ударила шипом!')) en.cool = 0.6;
+          if (hurt(tg, 1, en.pos.x, en.pos.z, 'Клякса ударила шипом!')) en.cool = 0.6;
         } else if (en.cool <= 0) {
-          player.vel.y = 8;              // касание сбоку — подбрасывает
-          player.vel.x = sd * 5;
-          player.lock = 0.2;
+          tg.vel.y = 8;              // касание сбоку — подбрасывает
+          tg.vel.x = sd * 5;
+          tg.lock = 0.2;
           en.cool = 0.6;
         }
       }
     }
 
-    // анимация модели: шаг, прыжок, замах, покачивание
-    const moving = Math.abs(en.vel.x) > 0.1 && en.onGround;
-    if (moving) en.animT += dt * 7;
-    const air = !en.onGround;
-    const sw = moving ? Math.sin(en.animT) : 0;
-    const J = en.model.J;
-    if (en.type === 'kliaksa') {
-      J.legs.forEach((l, i) => { l.rotation.x = air || en.attacking ? -0.8 : (moving ? Math.sin(en.animT + (i % 2) * Math.PI) * 0.7 : 0); });
-      J.head.rotation.x = en.attacking ? -0.4 : 0;
-    } else {
-      J.legL.rotation.x = air ? -0.5 : sw * 0.6;
-      J.legR.rotation.x = air ? -0.5 : -sw * 0.6;
-      if (en.type === 'strelok') {
-        J.armL.rotation.x = -1.25;   // винтовка у плеча
-        J.armR.rotation.x = -1.25;
-      } else {
-        J.armL.rotation.x = -sw * 0.7;
-        J.armR.rotation.x = sw * 0.7;
-      }
-    }
-    if (en.type === 'commander') bossPose(en, sw);
-    const bob = moving ? Math.abs(sw) * 0.06 : Math.sin(performance.now() / 400 + en.animT) * 0.02;
-    const sq = en.squash > 0 ? Math.sin(en.squash * 30) * 0.12 : 0;
-    en.root.position.set(en.pos.x, en.pos.y + bob, en.pos.z);
-    en.root.rotation.y = en.face >= 0 ? Math.PI / 2 : -Math.PI / 2;
-    en.root.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
-    setHot(en, en.flash > 0);
+    animateEnemy(en, dt);
   }
   enemies = enemies.filter(e => !e.removed);
 }
@@ -1321,15 +1379,28 @@ function pointInPlayer(p) {
          p.y > player.pos.y && p.y < player.pos.y + player.h;
 }
 
+function bulletTarget(p) {
+  if (!dead && pointInPlayer(p)) return player;
+  if (mp.on) {
+    for (const t of mpRemoteTargets()) {
+      const hw = t.w / 2;
+      if (Math.abs(p.x - t.pos.x) < hw && Math.abs(p.z - t.pos.z) < hw && p.y > t.pos.y && p.y < t.pos.y + t.h) return t;
+    }
+  }
+  return null;
+}
+
 function updateBullets(dt) {
+  if (mp.on && !mp.isHost) return;   // пули симулирует хост; здесь — только снимок
   for (const b of bullets) {
     b.life -= dt;
     b.pos.addScaledVector(b.vel, dt);
     b.mesh.position.copy(b.pos);
     if (b.life <= 0 || pointInSolid(b.pos)) { b.dead = true; continue; }
-    if (!dead && pointInPlayer(b.pos)) {
+    const hitT = bulletTarget(b.pos);
+    if (hitT) {
       b.dead = true;
-      damagePlayer(1, b.pos.x - b.vel.x * 0.1, b.pos.z - b.vel.z * 0.1, 'Пуля стрелка!');
+      hurt(hitT, 1, b.pos.x - b.vel.x * 0.1, b.pos.z - b.vel.z * 0.1, 'Пуля стрелка!');
     }
   }
   for (const b of bullets) if (b.dead) scene.remove(b.mesh);
@@ -1344,32 +1415,44 @@ function punch() {
     const d = Math.hypot(dx, dz);
     if (d > CFG.punchReach || Math.abs(en.pos.y - player.pos.y) > 2) continue;
     if (d > 0 && (dx * fwd.x + dz * fwd.z) / d < 0.4) continue;
-    en.hp--;
-    if (en.type === 'commander' && en.hp > 0) { en.state = 'stagger'; en.stT = 0.45; }   // удар сбивает атаку босса
-    en.flash = 0.15;
-    en.squash = 0.25;
-    en.vel.x += fwd.x * 5;
-    en.vel.z += fwd.z * 5;
-    en.vel.y = 5;
-    burst(en.pos.x, en.pos.y + en.sh * 0.5, en.pos.z, { n: 10, color: 0x2b2b2b, speed: 5 });
-    shakeT = Math.max(shakeT, 0.08);
-    hitStop = Math.max(hitStop, en.hp <= 0 ? 0.09 : 0.04);
-    if (en.hp <= 0) killEnemy(en);
+    if (en.net) {
+      en.flash = 0.15; en.squash = 0.25;
+      mpEvent(mp.hostId, { t: 'hit', sid: en.sid, dmg: 1, fx: fwd.x, fz: fwd.z });
+      burst(en.pos.x, en.pos.y + en.sh * 0.5, en.pos.z, { n: 10, color: 0x2b2b2b, speed: 5 });
+      shakeT = Math.max(shakeT, 0.08);
+      hitStop = Math.max(hitStop, 0.04);
+      return true;
+    }
+    applyHit(en, fwd);
     return true;
   }
   return false;
 }
 
+function applyHit(en, fwd) {
+  en.hp--;
+  if (en.type === 'commander' && en.hp > 0) { en.state = 'stagger'; en.stT = 0.45; }   // удар сбивает атаку босса
+  en.flash = 0.15;
+  en.squash = 0.25;
+  en.vel.x += fwd.x * 5;
+  en.vel.z += fwd.z * 5;
+  en.vel.y = 5;
+  burst(en.pos.x, en.pos.y + en.sh * 0.5, en.pos.z, { n: 10, color: 0x2b2b2b, speed: 5 });
+  shakeT = Math.max(shakeT, 0.08);
+  hitStop = Math.max(hitStop, en.hp <= 0 ? 0.09 : 0.04);
+  if (en.hp <= 0) killEnemy(en);
+}
+
 // ================= Предметы-инструменты =================
 function spawnPickups() {
   pickups = [];
-  for (const p of LEVEL.pickups || []) {
+  for (const [i, p] of (LEVEL.pickups || []).entries()) {
     const sp = pickupModel(p.tool);
     sp.position.set(p.x, p.y + 0.7, p.z);
     sp.userData.baseY = p.y + 0.7;
     worldGroup.add(sp);
     levelObjs.push(sp);
-    pickups.push({ tool: p.tool, mesh: sp, x: p.x, y: p.y, z: p.z, taken: false });
+    pickups.push({ tool: p.tool, mesh: sp, x: p.x, y: p.y, z: p.z, taken: false, idx: i });
   }
 }
 
@@ -1379,6 +1462,7 @@ function checkPickups() {
     const dx = pk.x - player.pos.x, dz = pk.z - player.pos.z;
     if (Math.hypot(dx, dz) < 1.3 && Math.abs(pk.y - player.pos.y) < 2) {
       pk.taken = true;
+      mpOp({ op: 'take', i: pk.idx });
       worldGroup.remove(pk.mesh);
       owned.add(pk.tool);
       // чекпоинт на месте инструмента: после падения возвращаемся сюда
@@ -1527,8 +1611,9 @@ function doAction() {
   } else if (tool === 1) {
     const plan = planPlacement(castRay(CFG.reach));
     if (plan && plan.valid) {
-      const gid = ++groupCounter;
+      const gid = mpGid();
       for (const c of plan.cells) addBlock(c, gid, plan.n);
+      mpOp({ op: 'add', gid, n: { x: plan.n.x, z: plan.n.z }, cells: plan.cells.map(c => ({ x: c.x, y: c.y, z: c.z, h: c.h, kind: c.kind, color: c.color })) });
       stats.blocksPlaced += plan.cells.length;
       rebuildLists();
     } else {
@@ -1541,7 +1626,7 @@ function doAction() {
     if (!root) return;
     if (root.userData.level) { showMsg('Блок уровня нельзя разрушить', 700); return; }
     const e = built.get(root.userData.key);
-    if (e) { removeGroup(e.group); stats.blocksRemoved++; }
+    if (e) { mpOp({ op: 'rm', gid: e.group }); removeGroup(e.group); stats.blocksRemoved++; }
   }
 }
 
@@ -1678,9 +1763,9 @@ function setGate(open) {
 
 // ================= Босс: Коммандер =================
 // Идёт на игрока; удар мечом с замахом (2 урона); выпад; рывок, если игрок далеко.
-function updateCommander(en, dt, dx, dz, dist) {
+function updateCommander(en, dt, dx, dz, dist, tg) {
   en.atkCd -= dt; en.lungeCd -= dt; en.gapCd -= dt;
-  const reachY = Math.abs(player.pos.y - en.pos.y) < 3;
+  const reachY = Math.abs(tg.pos.y - en.pos.y) < 3;
   const ux = dist > 0 ? dx / dist : en.face, uz = dist > 0 ? dz / dist : 0;
   const inFront = dx * en.face > -0.3;
   if (en.state === 'walk') {
@@ -1704,7 +1789,7 @@ function updateCommander(en, dt, dx, dz, dist) {
     en.stT -= dt;
     if (en.stT <= 0) {
       en.state = 'swing'; en.stT = 0.3;
-      if (!dead && dist < 3.0 && inFront && reachY) damagePlayer(2, en.pos.x, en.pos.z, 'Коммандер рубанул мечом! −2');
+      if (tg.alive && dist < 3.0 && inFront && reachY) hurt(tg, 2, en.pos.x, en.pos.z, 'Коммандер рубанул мечом! −2');
       shakeT = Math.max(shakeT, 0.2);
       burst(en.pos.x, en.pos.y + 1.5, en.pos.z, { n: 10, color: 0xdcdcdc, speed: 5 });
     }
@@ -1719,12 +1804,12 @@ function updateCommander(en, dt, dx, dz, dist) {
     if (en.stT <= 0) { en.state = 'lunge'; en.stT = 0.4; en.hitDone = false; en.ldx = ux; en.ldz = uz; }
   } else if (en.state === 'lunge') {
     en.vel.x = en.ldx * 10; en.vel.z = en.ldz * 10;
-    if (!en.hitDone && dist < 2.4 && reachY) { en.hitDone = true; damagePlayer(2, en.pos.x, en.pos.z, 'Коммандер проткнул выпадом! −2'); }
+    if (!en.hitDone && dist < 2.4 && reachY) { en.hitDone = true; hurt(tg, 2, en.pos.x, en.pos.z, 'Коммандер проткнул выпадом! −2'); }
     en.stT -= dt;
     if (en.stT <= 0) { en.state = 'walk'; en.lungeCd = 3.2; en.atkCd = 1.0; }
   } else if (en.state === 'rush') {
     en.vel.x = ux * 11; en.vel.z = uz * 11; en.face = dx >= 0 ? 1 : -1;
-    if (!en.hitDone && dist < 2.3 && reachY) { en.hitDone = true; damagePlayer(2, en.pos.x, en.pos.z, 'Коммандер сбил с ног! −2'); }
+    if (!en.hitDone && dist < 2.3 && reachY) { en.hitDone = true; hurt(tg, 2, en.pos.x, en.pos.z, 'Коммандер сбил с ног! −2'); }
     en.stT -= dt;
     if (en.stT <= 0 || en.blocked.x || en.blocked.z) { en.state = 'walk'; en.gapCd = 4.5; en.vel.x = 0; en.vel.z = 0; }
   } else if (en.state === 'stagger') {
@@ -1804,6 +1889,7 @@ function loadLevel(idx) {
   resetPlayer();
   rebuildLists();
   if (LEVEL.gate) setGate(false);
+  mpOnLevelLoad();
 
   if (!owned.has(tool)) tool = 0;
   setTool(tool);
@@ -1908,7 +1994,8 @@ const startEl = document.getElementById('start');
 
 // ================= Мультиплеер (локальный сервер server.js) =================
 // Совместное присутствие: видно других игроков на том же уровне. Враги у каждого свои.
-const mp = { on: false, id: null, online: 0, remote: new Map(), sendT: 0, inFlight: false, fails: 0 };
+const mp = { on: false, id: null, online: 0, remote: new Map(), sendT: 0, inFlight: false, fails: 0,
+  outbox: [], outEv: [], seq: 0, seqLvl: -1, isHost: false, hostId: null, rtt: 0, lastSnap: null };
 const btnMulti = document.getElementById('btnMulti');
 const onlineEl = document.getElementById('online');
 
@@ -1963,7 +2050,7 @@ function mpSyncRemote(list) {
       const m = buildRemoteModel(color, p.name);
       m.root.position.set(p.x, p.y, p.z);
       scene.add(m.root);
-      r = { obj: m.root, J: m.J, animT: 0, name: p.name };
+      r = { obj: m.root, J: m.J, animT: 0, name: p.name, id: p.id };
       mp.remote.set(p.id, r);
     }
     r.tx = p.x; r.ty = p.y; r.tz = p.z;
@@ -1980,31 +2067,146 @@ function mpClearRemote() {
 }
 
 // Вызывается каждый кадр: отправка своего состояния (HTTP) и плавное движение других игроков
+// ---- Сетевая синхронизация мира ----
+// Хост уровня симулирует врагов и пули; остальные следуют за его снимками.
+// Блоки и подбор — журнал операций на сервере; все клиенты применяют их по порядку.
+function mpHost() { return mp.on && mp.isHost; }
+function mpGid() { return `${mp.id ?? 'o'}-${++groupCounter}`; }
+function mpOp(op) { if (mp.on) mp.outbox.push(op); }
+function mpEvent(to, ev) { if (mp.on && to != null) mp.outEv.push({ to, ev }); }
+
+function mpOnLevelLoad() {
+  mp.outbox.length = 0;
+  mp.outEv.length = 0;
+  mp.seq = 0;
+  mp.seqLvl = levelIdx;
+  mp.lastSnap = null;
+  mp.isHost = false;
+  mpSetNetBullets([]);
+}
+
+function mpBuildSnap() {
+  return {
+    en: enemies.map(e => ({
+      sid: e.sid, x: +e.pos.x.toFixed(3), y: +e.pos.y.toFixed(3), z: +e.pos.z.toFixed(3),
+      f: e.face, hp: e.hp, d: !!e.dead, og: !!e.onGround,
+      vx: +e.vel.x.toFixed(2), vz: +e.vel.z.toFixed(2),
+      at: !!e.attacking, st: e.state || '', hot: e.flash > 0,
+    })),
+    b: bullets.map(b => ({ x: +b.pos.x.toFixed(3), y: +b.pos.y.toFixed(3), z: +b.pos.z.toFixed(3) })),
+  };
+}
+
+// Снимок от хоста: на не-хосте — цели для интерполяции; при смене хоста — прямое применение
+function mpApplySnap(snap, direct) {
+  const byId = new Map((snap.en || []).map(s => [s.sid, s]));
+  for (const e of enemies) {
+    const s = byId.get(e.sid);
+    if (!s) continue;
+    if (direct) {
+      e.pos.set(s.x, s.y, s.z);
+      e.hp = s.hp;
+      if (s.d && !e.dead) { e.dead = true; e.deadT = 0.5; }
+      e.face = s.f;
+    } else {
+      e.netPos.set(s.x, s.y, s.z);
+      e.netF = s.f; e.netOg = s.og; e.netVx = s.vx; e.netVz = s.vz;
+      e.netAtk = s.at; e.netSt = s.st; e.netHot = s.hot;
+      e.netDead = s.d;
+      e.hp = s.hp;
+    }
+    if (s.d && e.type === 'commander') setGate(true);
+  }
+  if (!direct) mpSetNetBullets(snap.b || []);
+}
+
+// Пули на не-хосте: отображаются по снимку хоста
+let netBulletMeshes = [];
+function mpSetNetBullets(list) {
+  for (const m of netBulletMeshes) scene.remove(m);
+  netBulletMeshes = list.map(b => {
+    const m = new THREE.Mesh(bulletGeo, bulletMat);
+    m.position.set(b.x, b.y, b.z);
+    scene.add(m);
+    return m;
+  });
+}
+
+// Операция мира от сервера (блок или подбор)
+function mpApplyOp(o) {
+  if (!LEVEL) return;
+  if (o.op === 'add') {
+    for (const c of o.cells) {
+      if (built.has(`${c.x},${c.y},${c.z}`)) continue;
+      addBlock(c, o.gid, o.n);
+    }
+    rebuildLists();
+  } else if (o.op === 'rm') {
+    let has = false;
+    for (const e of built.values()) if (e.group === o.gid) { has = true; break; }
+    if (has) removeGroup(o.gid);
+  } else if (o.op === 'take') {
+    const pk = pickups.find(p => p.idx === o.i);
+    if (pk && !pk.taken) { pk.taken = true; worldGroup.remove(pk.mesh); }
+  }
+}
+
 function mpSend() {
+  if (mp.seqLvl !== levelIdx) { mp.seq = 0; mp.seqLvl = levelIdx; }
+  const t0 = performance.now();
+  const body = {
+    id: mp.id, name: mpName(),
+    state: LEVEL ? {
+      lvl: levelIdx,
+      x: +player.pos.x.toFixed(3), y: +player.pos.y.toFixed(3), z: +player.pos.z.toFixed(3),
+      yaw: +player.yaw.toFixed(3), hp, dead: !!dead, tool,
+    } : null,
+    since: mp.seq,
+    ops: mp.outbox.splice(0),
+    evs: mp.outEv.splice(0),
+  };
+  if (mp.isHost && LEVEL) body.snap = mpBuildSnap();
   mp.inFlight = true;
-  fetch('api/sync', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      id: mp.id, name: mpName(),
-      state: LEVEL ? {
-        lvl: levelIdx,
-        x: +player.pos.x.toFixed(3), y: +player.pos.y.toFixed(3), z: +player.pos.z.toFixed(3),
-        yaw: +player.yaw.toFixed(3), hp, dead: !!dead, tool,
-      } : null,
-    }),
-  })
+  fetch('api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
     .then(r => { if (!r.ok) throw new Error('http ' + r.status); return r.json(); })
     .then(m => {
       mp.fails = 0;
       if (!mp.on) return;
+      const rtt = performance.now() - t0;
+      mp.rtt = mp.rtt ? mp.rtt * 0.8 + rtt * 0.2 : rtt;
       const firstTime = mp.id === null;
       mp.id = m.id;
       mp.online = m.online;
+      mp.hostId = m.host;
+      const wasHost = mp.isHost;
+      mp.isHost = m.host === m.id;
       mpSyncRemote(m.list);
+
+      if (LEVEL && m.lvl === levelIdx) {
+        if (Array.isArray(m.ops)) {
+          for (const o of m.ops) {
+            if (!m.full && o.seq <= mp.seq) continue;
+            if (!m.full && o.from === mp.id) continue;      // свои операции уже применены
+            mpApplyOp(o);
+          }
+        }
+        if (typeof m.seq === 'number') mp.seq = m.seq;
+        if (m.snap && m.snapAge < 1000 && !mp.isHost) { mp.lastSnap = m.snap; mpApplySnap(m.snap, false); }
+        if (mp.isHost && !wasHost && mp.lastSnap) mpApplySnap(mp.lastSnap, true);   // передача хоста
+      }
+      if (Array.isArray(m.ev)) {
+        for (const ev of m.ev) {
+          if (ev.t === 'hurt' && !dead) damagePlayer(ev.dmg, ev.sx, ev.sz, ev.msg);
+          else if (ev.t === 'hit' && mp.isHost) {
+            const en = enemies.find(e => e.sid === ev.sid && !e.dead);
+            if (en) applyHit(en, { x: ev.fx, z: ev.fz });
+          }
+        }
+      }
+
       onlineEl.style.display = '';
-      onlineEl.textContent = `👥 Онлайн: ${m.online}`;
-      if (firstTime) document.getElementById('startText').textContent = 'Мультиплеер включён: вы видите других игроков на своём уровне.';
+      onlineEl.textContent = `👥 Онлайн: ${m.online} · пинг ${Math.round(mp.rtt)} мс`;
+      if (firstTime) document.getElementById('startText').textContent = 'Мультиплеер включён: видно других игроков, враги и блоки синхронизированы.';
       mpSetButton();
     })
     .catch(() => {
@@ -2020,7 +2222,7 @@ function mpSend() {
 function mpTick(dt) {
   if (mp.on) {
     mp.sendT -= dt;
-    if (mp.sendT <= 0 && !mp.inFlight) { mp.sendT = 0.1; mpSend(); }
+    if (mp.sendT <= 0 && !mp.inFlight) { mp.sendT = 0.05; mpSend(); }
   }
   for (const r of mp.remote.values()) {
     const o = r.obj.position;
@@ -2047,6 +2249,8 @@ function mpConnect() {
 function mpDisconnect() {
   const id = mp.id;
   mp.on = false; mp.id = null; mp.online = 0;
+  mp.isHost = false; mp.lastSnap = null; mp.outbox.length = 0; mp.outEv.length = 0;
+  mpSetNetBullets([]);
   mpClearRemote();
   onlineEl.style.display = 'none';
   mpSetButton();
@@ -2356,10 +2560,9 @@ function frame(ms) {
       const prev = player.pos.clone();
       const pvy = player.vel.y, pg = player.onGround;
       const sub = dt * (hitStop > 0 ? 0.15 : 1) / 4;
-      for (let i = 0; i < 4 && !dead; i++) {
-        physicsStep(sub);
-        updateEnemies(sub);
-        updateBullets(sub);
+      for (let i = 0; i < 4; i++) {
+        if (!dead) physicsStep(sub);
+        if (!dead || mpHost()) { updateEnemies(sub); updateBullets(sub); }
       }
       if (!pg && player.onGround && pvy < -6) burst(player.pos.x, player.pos.y, player.pos.z, { n: 10, color: 0x8c8c8c, speed: 3, up: 0.6, size: 0.16, life: 0.5 });
       if (player.onGround) stats.moved += Math.hypot(player.pos.x - prev.x, player.pos.z - prev.z);
@@ -2440,3 +2643,4 @@ addEventListener('blur', () => document.querySelectorAll('#panel .pressed').forE
 </script>
 </body>
 </html>
+
