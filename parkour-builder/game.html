@@ -711,10 +711,13 @@ let bobT = 0, landDip = 0, dashFov = 0, wasOnGround = true;
 
 let currentSpawn = null;
 function resetPlayer() {
-  const p = player, s = currentSpawn;
+  const p = player;
+  // точка возрождения должна быть валидной; иначе — старт уровня
+  const ok = currentSpawn && [currentSpawn.x, currentSpawn.y, currentSpawn.z].every(Number.isFinite);
+  const s = ok ? currentSpawn : LEVEL.spawn;
   p.pos.set(s.x, s.y, s.z);
   p.vel.set(0, 0, 0);
-  p.yaw = s.yaw; p.pitch = 0;
+  p.yaw = Number.isFinite(s.yaw) ? s.yaw : 0; p.pitch = 0;
   p.onGround = false; p.onLadder = false; p.wall = null;
   p.coyote = 0; p.jumpBuf = 0; p.lock = 0; p.ladderOff = 0;
   p.dashCd = 0; p.flipCd = 0; p.flipUsed = false; p.wallCd = 0;
@@ -1364,7 +1367,9 @@ function checkPickups() {
       pk.taken = true;
       worldGroup.remove(pk.mesh);
       owned.add(pk.tool);
-      showMsg(`Получен: ${TOOL_NAMES[pk.tool]}`, 1500);
+      // чекпоинт на месте инструмента: после падения возвращаемся сюда
+      currentSpawn = { x: pk.x, y: pk.y, z: pk.z, yaw: player.yaw };
+      showMsg(`Получен: ${TOOL_NAMES[pk.tool]}. Чекпоинт сохранён`, 1800);
       setTool(pk.tool);
     }
   }
@@ -2109,7 +2114,12 @@ function frame(ms) {
         } else if (inZone(player.pos, LEVEL.finish)) {
           onFinish();
         }
-        for (const cp of LEVEL.checkpoints || []) if (inZone(player.pos, cp.zone)) currentSpawn = cp.spawn;
+        for (const cp of LEVEL.checkpoints || []) {
+          if (inZone(player.pos, cp.zone) && currentSpawn !== cp.spawn) {
+            currentSpawn = cp.spawn;
+            showMsg('✔ Чекпоинт', 900);
+          }
+        }
         if (LEVEL.zones) {
           for (const [name, z] of Object.entries(LEVEL.zones)) if (inZone(player.pos, z)) stats.zones.add(name);
         }
