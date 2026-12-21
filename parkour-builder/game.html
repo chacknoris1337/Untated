@@ -2,7 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Parkour Builder</title>
 <style>
   html, body { margin: 0; height: 100%; overflow: hidden; background: #f6f2e7; color: #222; font-family: "Comic Sans MS", "Segoe Print", "Bradley Hand", cursive; user-select: none; }
@@ -49,6 +50,52 @@
   @keyframes pulse { to { transform: scale(1.12); } }
   @keyframes pop { 0% { transform: translate(-50%, 0) scale(.7); } 60% { transform: translate(-50%, 0) scale(1.08); } 100% { transform: translate(-50%, 0) scale(1); } }
   @keyframes shake { 0%,100% { transform: translate(-50%,0) rotate(0); } 25% { transform: translate(-50%,0) rotate(-6deg); } 75% { transform: translate(-50%,0) rotate(6deg); } }
+  /* ===== Сенсорное управление (телефоны и планшеты) ===== */
+  .touchOnly { display: none; }
+  body.touch { touch-action: none; -webkit-tap-highlight-color: transparent; }
+  body.touch .touchOnly { display: block; }
+  body.touch .pcOnly { display: none; }
+  #start { z-index: 10; }
+  body.touch #start { overflow-y: auto; }
+  body.touch #start .card { font-size: 14px; padding: 16px 18px; }
+  body.touch #start h1 { font-size: 22px; }
+  body.touch #panel, body.touch #blockInfo { display: none !important; }
+  body.touch #info { font-size: 12px; }
+  body.touch #hearts { top: 8px; font-size: 22px; letter-spacing: 3px; }
+  body.touch #timer { font-size: 16px; padding: 4px 8px; }
+  body.touch #combo { top: 40px; font-size: 20px; }
+  body.touch #crosshair { width: 5px; height: 5px; margin: -2px 0 0 -2px; }
+  body.touch #tools { top: 56px; bottom: auto; gap: 6px; }
+  body.touch .slot { width: 96px; font-size: 12px; padding: 4px; }
+  body.touch #tools .slot { pointer-events: auto; }
+  body.touch #tutor { top: 104px; bottom: auto; width: min(460px, 52vw); padding: 6px 10px 8px; }
+  body.touch #tutorText { font-size: 13px; min-height: 0; }
+  body.touch #tutor .bar { display: none; }
+  #touchUI, #touchTop { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 5; }
+  body.touch #touchUI { display: block; }
+  #touchTop { top: 96px; left: auto; bottom: auto; right: 12px; gap: 8px; }
+  body.touch #touchTop { display: flex; }
+  #touchUI button, #touchTop button { pointer-events: auto; touch-action: none; position: absolute; box-sizing: border-box;
+    font: bold 14px "Comic Sans MS", "Segoe Print", cursive; color: #1a1a1a; background: #fffdf6; border: 3px solid #2b2b2b;
+    border-radius: 50%; box-shadow: 3px 4px 0 #2b2b2b; padding: 0; line-height: 1.1; }
+  #touchUI button.pressed { background: #ffd54a; transform: translateY(2px); box-shadow: 1px 2px 0 #2b2b2b; }
+  #touchTop { position: fixed; }
+  #touchTop button { position: static; width: 44px; height: 44px; font-size: 18px; }
+  #btns { position: absolute; right: 10px; bottom: calc(8px + env(safe-area-inset-bottom)); width: 300px; height: 200px; }
+  #bJump  { right: 0;   bottom: 0;   width: 96px; height: 96px; font-size: 15px; background: #ffe27a; }
+  #bAct   { right: 104px; bottom: 0; width: 96px; height: 96px; font-size: 15px; }
+  #bDash  { right: 0;   bottom: 104px; width: 70px; height: 70px; font-size: 13px; }
+  #bFlipB { right: 84px; bottom: 110px; width: 56px; height: 56px; font-size: 11px; }
+  #bFlipF { right: 146px; bottom: 110px; width: 56px; height: 56px; font-size: 11px; }
+  #bBlock { right: 208px; bottom: 0; width: 76px; height: 76px; font-size: 12px; }
+  #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 3px solid #2b2b2b; border-radius: 50%;
+    background: rgba(255, 253, 246, .45); display: none; }
+  #stick.on { display: block; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border: 3px solid #2b2b2b;
+    border-radius: 50%; background: #ffd54a; }
+  #rotate { display: none; position: fixed; inset: 0; z-index: 30; background: #f6f2e7; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: bold; text-align: center; padding: 20px; }
+  @media (orientation: portrait) { body.touch #rotate { display: flex; } }
 </style>
 </head>
 <body>
@@ -86,11 +133,28 @@
   </div>
 </div>
 
+<div id="touchTop">
+  <button data-tb="pause" aria-label="Пауза">II</button>
+  <button data-tb="restart" aria-label="Рестарт">↺</button>
+</div>
+<div id="touchUI">
+  <div id="stick"><div id="knob"></div></div>
+  <div id="btns">
+    <button id="bDash" data-tb="dash">РЫВОК</button>
+    <button id="bFlipB" data-tb="flipB">◀ сальто</button>
+    <button id="bFlipF" data-tb="flipF">сальто ▶</button>
+    <button id="bBlock" data-tb="block">БЛОК</button>
+    <button id="bAct" data-tb="act">УДАР</button>
+    <button id="bJump" data-tb="jump">ПРЫЖОК</button>
+  </div>
+</div>
+<div id="rotate">Поверните телефон горизонтально, чтобы играть</div>
+
 <div id="start">
   <div class="card">
     <h1>Parkour Builder</h1>
     <div id="startText">Кликните, чтобы начать. Esc — пауза.</div>
-    <p>
+    <p class="pcOnly">
       Начните с туториала: он научит паркуру, строительству и бою.<br>
       <kbd>W A S D</kbd> — ходьба и бег &nbsp; <kbd>Space</kbd> — прыжок<br>
       <kbd>F</kbd> — рывок &nbsp; <kbd>C</kbd> / <kbd>V</kbd> — сальто в воздухе<br>
@@ -98,6 +162,12 @@
       <kbd>ЛКМ</kbd> — действие &nbsp; колесо мыши — тип блока<br>
       У вас 3 сердца. Враги и пули отнимают сердце и отбрасывают вас.<br>
       <kbd>R</kbd> — рестарт уровня &nbsp; <kbd>Esc</kbd> — пауза
+    </p>
+    <p class="touchOnly">
+      Джойстик слева — ходьба и бег (бег всегда). Потяните по правой части экрана, чтобы смотреть.<br>
+      Кнопки справа: ПРЫЖОК, УДАР, РЫВОК, сальто ◀ ▶, БЛОК.<br>
+      Инструменты — нажмите их в верхней панели. Сердца — ваше здоровье.<br>
+      II — пауза, ↺ — рестарт уровня.
     </p>
   </div>
 </div>
@@ -202,6 +272,9 @@ function addOutline(root, t = 0.06) {
 }
 
 // ================= Настройки =================
+const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+if (isTouch) document.body.classList.add('touch');
+
 const CFG = {
   gravity: 28, walkSpeed: 5, runSpeed: 10.5,
   accelGround: 60, accelAir: 10,
@@ -402,7 +475,7 @@ let levelIdx = -1;
 // ================= Рендер и сцена =================
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
 renderer.setSize(innerWidth, innerHeight);
 
 const scene = new THREE.Scene();
@@ -1711,7 +1784,8 @@ function showMsg(text, ms = 1500) {
 
 function renderTools() {
   toolsEl.innerHTML = [0, 1, 2].filter(i => owned.has(i))
-    .map(i => `<div class="slot ${i === tool ? 'active' : ''}">${i + 1}. ${TOOL_NAMES[i]}</div>`).join('');
+    .map(i => `<div class="slot ${i === tool ? 'active' : ''}" data-i="${i}">${i + 1}. ${TOOL_NAMES[i]}</div>`).join('');
+  updateTouchUI();
 }
 
 function renderPanel() {
@@ -1729,7 +1803,7 @@ function renderPanel() {
 
 function updateHUD() {
   blockInfoEl.style.display = tool === 1 ? 'block' : 'none';
-  blockInfoEl.textContent = `Блок: ${BLOCKS[blockIdx].name}  (Q/E или колесо)`;
+  blockInfoEl.textContent = `Блок: ${BLOCKS[blockIdx].name}  ${isTouch ? '(кнопка БЛОК)' : '(колесо мыши)'}`;
 }
 
 // Диалог туториала: печатается по буквам, показывает прогресс
@@ -1749,7 +1823,7 @@ function updateTutorial(dt) {
   }
   const s = LEVEL.steps[stepIdx];
   const title = s ? `Шаг ${stepIdx + 1}/${LEVEL.steps.length}: ${s.title}` : 'Туториал пройден!';
-  const text = s ? s.text : 'Финиш открыт — идите к зелёной зоне.';
+  const text = s ? touchText(s.text) : 'Финиш открыт — идите к зелёной зоне.';
   if (tutorTyped < 0) { tutorTyped = 0; tutorTitleEl.textContent = title; }
   if (tutorTyped < text.length) tutorTyped = Math.min(text.length, tutorTyped + dt * 45);
   tutorTextEl.textContent = text.slice(0, Math.floor(tutorTyped));
@@ -1785,13 +1859,14 @@ function pauseGame() {
   locked = false;
   for (const k in keys) keys[k] = false;
   startEl.style.display = 'flex';
-  document.getElementById('startText').textContent = 'Пауза. Кликните, чтобы продолжить. Esc — пауза.';
+  document.getElementById('startText').textContent = isTouch ? 'Пауза. Нажмите, чтобы продолжить.' : 'Пауза. Кликните, чтобы продолжить. Esc — пауза.';
 }
 
 function startPlay() {
   locked = true;
   lastX = null; lastY = null;
   startEl.style.display = 'none';
+  if (isTouch) { fallbackMode = true; enterFullscreen(); return; }
   try {
     const r = canvas.requestPointerLock();
     if (r && r.catch) r.catch(() => { fallbackMode = true; });
@@ -1831,6 +1906,133 @@ addEventListener('resize', () => {
   camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
+
+// ================= Сенсорное управление =================
+const touchUI = document.getElementById('touchUI');
+const stickEl = document.getElementById('stick');
+const knobEl = document.getElementById('knob');
+const touchMap = new Map();           // id касания -> состояние
+const STICK_R = 56, TOUCH_LOOK = 0.0035;
+
+// Подсказки туториала для телефона: клавиши заменяются на кнопки экрана
+const TOUCH_TEXT = [
+  ['клавишами W A S D', 'джойстиком слева'],
+  ['Space у стены', 'кнопка ПРЫЖОК у стены'],
+  ['Space — прыжок', 'Кнопка ПРЫЖОК'],
+  ['F — короткий рывок', 'Кнопка РЫВОК: короткий рывок'],
+  ['нажмите C (назад) или V (вперёд)', 'нажмите САЛЬТО ◀ (назад) или САЛЬТО ▶ (вперёд)'],
+  ['Блокер (клавиша 2). ЛКМ ставит блок', 'Блокер (слот 2). Кнопка УДАР ставит блок'],
+  ['Колесо мыши меняет тип блока.', 'Кнопка БЛОК меняет тип блока.'],
+  ['Нажмите 3, чтобы выбрать', 'Нажмите слот 3, чтобы выбрать'],
+  ['Кулаки (1), ЛКМ — удар', 'Кулаки (слот 1), кнопка УДАР — удар'],
+  ['ЛКМ по построенному блоку', 'Кнопка УДАР по построенному блоку'],
+  ['ЛКМ', 'кнопка УДАР'],
+];
+function touchText(t) {
+  if (!isTouch) return t;
+  for (const [a, b] of TOUCH_TEXT) t = t.split(a).join(b);
+  return t;
+}
+
+function enterFullscreen() {
+  const el = document.documentElement;
+  try { if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {}); } catch (e) {}
+  try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
+}
+
+function updateTouchUI() {
+  if (!isTouch) return;
+  document.getElementById('bBlock').style.display = tool === 1 ? '' : 'none';
+  document.getElementById('bAct').textContent = ['УДАР', 'СТАВИТЬ', 'УДАЛИТЬ'][tool];
+}
+
+function touchButton(name) {
+  switch (name) {
+    case 'jump':    if (locked) jumpInput(); break;
+    case 'act':     if (locked) doAction(); break;
+    case 'dash':    if (locked) dash(); break;
+    case 'flipB':   if (locked) flip(-1); break;
+    case 'flipF':   if (locked) flip(1); break;
+    case 'block':   if (locked) cycleBlock(1); break;
+    case 'pause':   if (locked) pauseGame(); break;
+    case 'restart': if (locked) restart(); break;
+  }
+}
+
+addEventListener('touchstart', e => {
+  if (!isTouch) return;
+  if (startEl.style.display !== 'none') {
+    // любое касание на стартовом экране запускает игру
+    e.preventDefault();
+    startPlay();
+    return;
+  }
+  for (const t of e.changedTouches) {
+    e.preventDefault();
+    const btn = t.target.closest && t.target.closest('[data-tb]');
+    const slot = t.target.closest && t.target.closest('#tools [data-i]');
+    if (btn) {
+      btn.classList.add('pressed');
+      touchMap.set(t.identifier, { kind: 'btn', el: btn });
+      touchButton(btn.dataset.tb);
+    } else if (slot) {
+      setTool(+slot.dataset.i);
+    } else if (!locked) {
+      // вне игры касания не обрабатываются
+    } else if (t.clientX < innerWidth / 2) {
+      // левая половина: плавающий джойстик
+      touchMap.set(t.identifier, { kind: 'stick', x0: t.clientX, y0: t.clientY });
+      stickEl.style.left = t.clientX + 'px';
+      stickEl.style.top = t.clientY + 'px';
+      knobEl.style.transform = 'translate(0px, 0px)';
+      stickEl.classList.add('on');
+    } else {
+      // правая половина: взгляд
+      touchMap.set(t.identifier, { kind: 'look', x: t.clientX, y: t.clientY });
+    }
+  }
+}, { passive: false });
+
+addEventListener('touchmove', e => {
+  if (!isTouch) return;
+  for (const t of e.changedTouches) {
+    const s = touchMap.get(t.identifier);
+    if (!s) continue;
+    e.preventDefault();
+    if (s.kind === 'stick') {
+      let dx = t.clientX - s.x0, dy = t.clientY - s.y0;
+      const len = Math.hypot(dx, dy), k = len > STICK_R ? STICK_R / len : 1;
+      dx *= k; dy *= k;
+      knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+      const d = STICK_R * 0.3;
+      keys.KeyW = dy < -d; keys.KeyS = dy > d;
+      keys.KeyA = dx < -d; keys.KeyD = dx > d;
+    } else if (s.kind === 'look' && locked) {
+      player.yaw -= (t.clientX - s.x) * TOUCH_LOOK;
+      player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - (t.clientY - s.y) * TOUCH_LOOK));
+      s.x = t.clientX; s.y = t.clientY;
+    }
+  }
+}, { passive: false });
+
+function endTouch(e) {
+  if (!isTouch) return;
+  for (const t of e.changedTouches) {
+    const s = touchMap.get(t.identifier);
+    if (!s) continue;
+    e.preventDefault();
+    if (s.kind === 'btn') s.el.classList.remove('pressed');
+    if (s.kind === 'stick') {
+      keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false;
+      stickEl.classList.remove('on');
+    }
+    touchMap.delete(t.identifier);
+  }
+}
+addEventListener('touchend', endTouch, { passive: false });
+addEventListener('touchcancel', endTouch, { passive: false });
+
+if (isTouch) document.getElementById('startText').textContent = 'Нажмите, чтобы начать.';
 
 // ================= Главный цикл =================
 let last = performance.now() / 1000;
