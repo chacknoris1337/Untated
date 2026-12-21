@@ -305,15 +305,15 @@ if (isTouch) document.body.classList.add('touch');
 
 const CFG = {
   gravity: 28, walkSpeed: 5, runSpeed: 10.5,
-  accelGround: 60, accelAir: 10,
+  accelGround: 60, accelAir: 14,
   jumpV: 9.6, climbSpeed: 4.5, ladderJumpOff: 0.3,
-  wallUp: 8.5, wallOut: 9, wallCd: 0.18, wallLock: 0.22,
-  dashSpeed: 22, dashCd: 0.8, dashLock: 0.22,
+  wallUp: 8.5, wallOut: 9, wallCd: 0.14, wallLock: 0.22,
+  dashSpeed: 22, dashCd: 0.6, dashLock: 0.22,
   flipCd: 0.8, flipTime: 0.6, flipLock: 0.35,
   playerW: 0.6, playerH: 1.8, eye: 1.6,
-  reach: 7, punchReach: 2.4, fallLimit: -12, stepUp: 0.55,
+  reach: 7, punchReach: 2.4, fallLimit: -12, stepUp: 0.6,
   mouseSens: 0.0022,
-  maxHp: 3, invulTime: 1.0,
+  maxHp: 3, invulTime: 1.3,
 };
 
 const BLOCKS = [
@@ -330,8 +330,6 @@ const ENEMY_DEFS = {
   chuvak:  { name: 'Чувак',   hp: 1, w: 0.7, h: 1.4, sw: 1.07, sh: 1.6 },
   kliaksa: { name: 'Клякса',  hp: 2, w: 1.2, h: 0.9, sw: 1.45, sh: 1.0 },
   strelok: { name: 'Стрелок', hp: 2, w: 0.7, h: 1.4, sw: 1.07, sh: 1.6 },
-  begun:   { name: 'Бегун',   hp: 1, w: 0.6, h: 1.4, sw: 1.0, sh: 1.5 },
-  gromila: { name: 'Громила', hp: 3, w: 1.1, h: 2.0, sw: 1.6, sh: 2.3 },
 };
 
 // Цвета: обычные объекты — серые карандашные, особые — цветные
@@ -339,6 +337,7 @@ const G = 0xc4c4c4, G2 = 0xb4b4b4, GS = 0x8c8c8c;
 const RED = 0xff6b6b, GREEN = 0x4cd964;
 
 // ================= Уровни =================
+// Введение врагов по этапам: туториал — Чувак; уровень 1 — +Клякса; уровень 2 — +Стрелок; уровень 3 — все вместе.
 const TUTORIAL = {
   name: 'Туториал — Основы',
   spawn: { x: 0, y: 0, z: 2, yaw: 0 },
@@ -371,30 +370,28 @@ const TUTORIAL = {
     { tool: 2, x: 0, y: 2, z: -54.5 },
   ],
   enemies: [
-    { type: 'chuvak',  x: 0,   y: 2, z: -63, patrol: [-2.5, 2.5] },
-    { type: 'kliaksa', x: 0,   y: 2, z: -72, patrol: [-2.5, 2.5] },
-    { type: 'strelok', x: 2.8, y: 2, z: -81 },
+    { type: 'chuvak', x: 0, y: 2, z: -63, patrol: [-2.5, 2.5] },
+    { type: 'chuvak', x: 0, y: 2, z: -72, patrol: [-2.5, 2.5] },
   ],
   steps: [
     { title: 'Ходьба и бег', text: 'Вы бегаете всегда. Пройдите вперёд клавишами W A S D. Три сердца вверху — ваше здоровье.', hintKeys: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], done: () => stats.moved > 4 },
-    { title: 'Прыжок', text: 'Space — прыжок. Разбегитесь и прыгните, чтобы перепрыгнуть провал.', hintKeys: ['Space'], done: () => stats.jumps > 0 },
+    { title: 'Прыжок', text: 'Space — прыжок. Прыгать можно чуть после схода с края, так что не бойтесь мелких промахов.', hintKeys: ['Space'], done: () => stats.jumps > 0 },
     { title: 'Рывок', text: 'F — короткий рывок вперёд. Он поможет перелететь более широкий провал.', hintKeys: ['KeyF'], done: () => stats.dashes > 0 },
     { title: 'Сальто', text: 'Сальто работает только в воздухе: прыгните и нажмите C (назад) или V (вперёд).', hintKeys: ['KeyC', 'KeyV'], done: () => stats.flips > 0 },
     { title: 'Отпрыжка от стены', text: 'Прыгайте внутри шахты между красными стенами. Space у стены в воздухе — оттолкнётесь вверх.', hintKeys: ['Space'], done: () => stats.wallJumps > 0 },
-    { title: 'Возьмите Блокер', text: 'Подойдите к синему предмету на платформе и возьмите его. Он появится в панели.', hintKeys: [], done: () => owned.has(1) },
+    { title: 'Возьмите Блокер', text: 'Подойдите к синему предмету на платформе и возьмите его. Он появится в панели. Здесь сохранится чекпоинт.', hintKeys: [], done: () => owned.has(1) },
     { title: 'Постройте блок', text: 'Блокер (клавиша 2). ЛКМ ставит блок на поверхность, на которую вы смотрите. Колесо мыши меняет тип блока.', hintKeys: ['Digit2', 'Mouse0'], done: () => stats.blocksPlaced > 0 },
     { title: 'Постройте мост', text: 'Провал слишком широк. Ставьте блоки один за другим, пока не доберётесь до другой платформы.', hintKeys: ['Mouse0'], done: () => stats.zones.has('Q') },
-    { title: 'Возьмите Удалитель', text: 'Подойдите к оранжевому предмету и возьмите его. Нажмите 3, чтобы выбрать Удалитель.', hintKeys: ['Digit3'], done: () => owned.has(2) },
+    { title: 'Возьмите Удалитель', text: 'Подойдите к оранжевому предмету и возьмите его. Нажмите 3, чтобы выбрать Удалитель. Здесь тоже сохранится чекпоинт.', hintKeys: ['Digit3'], done: () => owned.has(2) },
     { title: 'Удалите блок', text: 'ЛКМ по построенному блоку удаляет его. Блоки уровня удалить нельзя.', hintKeys: ['Mouse0'], done: () => stats.blocksRemoved > 0 },
-    { title: 'Кулаки и Чувак', text: 'Кулаки (1), ЛКМ — удар по врагу перед вами. Чувак толкает и бьёт (−1 сердце), но падает с одного удара.', hintKeys: ['Digit1', 'Mouse0'], done: () => stats.kills.has('chuvak') },
-    { title: 'Клякса', text: 'Шип Кляксы отнимает сердце, когда она прыгает на вас. Прыгните ей на спину — подбросит, а потом бейте сбоку (два удара).', hintKeys: ['Mouse0'], done: () => stats.kills.has('kliaksa') },
-    { title: 'Стрелок', text: 'Стрелок стреляет жёлтыми пулями (−1 сердце). Прячьтесь за укрытием, подходите и бейте (два удара).', hintKeys: ['Mouse0'], done: () => stats.kills.has('strelok') },
-    { title: 'Финиш', text: 'Вы готовы! Доберитесь до зелёного финиша — впереди Уровень 1.', hintKeys: [], done: () => false },
+    { title: 'Кулаки и Чувак', text: 'Кулаки (1), ЛКМ — удар по врагу перед вами. Чувак ходит туда-сюда и толкает (−1 сердце), но падает с одного удара.', hintKeys: ['Digit1', 'Mouse0'], done: () => stats.kills.has('chuvak') },
+    { title: 'Финиш', text: 'Вы готовы! Доберитесь до зелёного финиша. На Уровне 1 появится новый враг — Клякса.', hintKeys: [], done: () => false },
   ],
 };
 
 const LEVEL1 = {
   name: 'Уровень 1 — Разминка',
+  intro: 'Новый враг: Клякса — прыгает на вас, бейте её сбоку.',
   spawn: { x: 0, y: 0, z: 2, yaw: 0 },
   boxes: [
     [-4, -1, -4,   4, 0,   4, G],
@@ -418,17 +415,24 @@ const LEVEL1 = {
   ],
   finish: { minX: -30, maxX: -16, minZ: -88, maxZ: -80, minY: 7.5 },
   zones: {},
+  checkpoints: [
+    { zone: { minX: -3, maxX: 3, minZ: -34, maxZ: -31, minY: 4 }, spawn: { x: 0, y: 6, z: -33 } },
+    { zone: { minX: -4, maxX: 4, minZ: -54, maxZ: -51, minY: 4 }, spawn: { x: 0, y: 6, z: -53 } },
+    { zone: { minX: -2, maxX: 2, minZ: -64, maxZ: -61, minY: 5 }, spawn: { x: 0, y: 7, z: -62.5 } },
+  ],
   pickups: [],
   enemies: [
     { type: 'chuvak',  x: 0,   y: 6, z: -46, patrol: [-4, 4] },
+    { type: 'chuvak',  x: 0,   y: 5, z: -26, patrol: [-2, 2] },
     { type: 'kliaksa', x: -8,  y: 7, z: -68, patrol: [-9.5, -6.5] },
-    { type: 'strelok', x: -19, y: 8, z: -84 },
+    { type: 'kliaksa', x: -20, y: 8, z: -76, patrol: [-21, -19] },
   ],
   steps: null,
 };
 
 const LEVEL2 = {
   name: 'Уровень 2 — Спринт',
+  intro: 'Новый враг: Стрелок — стреляет жёлтыми пулями, прячьтесь за блоками.',
   spawn: { x: 0, y: 0, z: 2, yaw: 0 },
   boxes: [
     [-4, -1, -4,   4, 0,   4, G],
@@ -454,17 +458,17 @@ const LEVEL2 = {
   ],
   pickups: [],
   enemies: [
-    { type: 'chuvak',  x: 0,   y: 0, z: -10, patrol: [-2, 2] },   // знакомый враг на старте
-    { type: 'begun',   x: -1,  y: 3, z: -46, patrol: [-3, 3] },   // новичок: бегун
+    { type: 'chuvak',  x: 0,   y: 0, z: -10, patrol: [-2, 2] },
+    { type: 'kliaksa', x: 0,   y: 3, z: -46, patrol: [-3, 3] },
     { type: 'chuvak',  x: 0,   y: 4, z: -62, patrol: [-2, 2] },
-    { type: 'begun',   x: 3.5, y: 4, z: -74, patrol: [1, 5.5] },
-    { type: 'begun',   x: -2,  y: 5, z: -90, patrol: [-3, 3] },
+    { type: 'strelok', x: 3.5, y: 4, z: -74 },
   ],
   steps: null,
 };
 
 const LEVEL3 = {
-  name: 'Уровень 3 — Громилы',
+  name: 'Уровень 3 — Финал',
+  intro: 'Все враги вместе. Выбирайте, кого бить первым.',
   spawn: { x: 0, y: 0, z: 2, yaw: 0 },
   boxes: [
     [-4, -1, -4,   4, 0,   4, G],
@@ -486,12 +490,14 @@ const LEVEL3 = {
   ],
   pickups: [],
   enemies: [
-    { type: 'gromila', x: 0,  y: 0, z: -24, patrol: [-8, 8] },      // первый громила — один на арене
-    { type: 'gromila', x: 4,  y: 1, z: -40, patrol: [-7, 7] },      // второй громила + бегун
-    { type: 'begun',   x: -4, y: 1, z: -38, patrol: [-6, 6] },
-    { type: 'chuvak',  x: 0,  y: 2, z: -50, patrol: [-4, 4] },
-    { type: 'gromila', x: -5, y: 3, z: -60, patrol: [-8, 8] },      // финальная арена: громила + стрелок
-    { type: 'strelok', x: 6,  y: 3, z: -62 },
+    { type: 'chuvak',  x: 0,  y: 0, z: -24, patrol: [-6, 6] },
+    { type: 'kliaksa', x: 6,  y: 0, z: -26, patrol: [4, 10] },
+    { type: 'strelok', x: -9, y: 0, z: -10 },
+    { type: 'chuvak',  x: 0,  y: 1, z: -40, patrol: [-5, 5] },
+    { type: 'kliaksa', x: -5, y: 1, z: -36, patrol: [-7, -2] },
+    { type: 'strelok', x: 4,  y: 2, z: -50 },
+    { type: 'chuvak',  x: -3, y: 3, z: -62, patrol: [-8, 2] },
+    { type: 'strelok', x: 7,  y: 3, z: -60 },
   ],
   steps: null,
 };
@@ -756,7 +762,7 @@ let locked = false;
 let stepIdx = 0;
 let nextTimer = null;
 
-function jumpInput() { player.jumpBuf = 0.15; }
+function jumpInput() { player.jumpBuf = 0.2; }
 
 function dash() {
   const p = player;
@@ -843,7 +849,7 @@ function physicsStep(dt) {
 
   p.onGround = probeGroundAt(p.pos.x, p.pos.y, p.pos.z, p.w);
   if (p.onGround) {
-    p.coyote = 0.1;
+    p.coyote = 0.16;
     p.flipUsed = false;
     p.wall = null;
   } else {
@@ -1009,35 +1015,6 @@ function buildEnemyModel(type) {
     } else {
       box3(root, 0.42, 0.1, 0.42, body, 0, 1.7, 0);               // шапка
     }
-  } else if (type === 'begun') {
-    const body = 0xffd166;
-    J.legL = limb(root, -0.13, 0.78, 0, 0.22, 0.78, 0.24, 0x3a3a3a);
-    J.legR = limb(root, 0.13, 0.78, 0, 0.22, 0.78, 0.24, 0x3a3a3a);
-    const torso = joint(root, 0, 0.78, 0);
-    torso.rotation.x = -0.25;                                     // наклон вперёд
-    J.torso = torso;
-    box3(torso, 0.44, 0.56, 0.28, body, 0, 0.28, 0);
-    J.armL = limb(torso, -0.3, 0.5, 0, 0.16, 0.5, 0.16, body);
-    J.armR = limb(torso, 0.3, 0.5, 0, 0.16, 0.5, 0.16, body);
-    box3(torso, 0.38, 0.38, 0.38, SKIN, 0, 0.62, 0.02);           // голова
-    box3(torso, 0.4, 0.07, 0.4, 0xe63946, 0, 0.76, 0.02);         // повязка
-    box3(torso, 0.07, 0.06, 0.04, INK, 0.08, 0.6, 0.21);          // глаза
-    box3(torso, 0.07, 0.06, 0.04, INK, -0.08, 0.6, 0.21);
-  } else if (type === 'gromila') {
-    const body = 0x8e5cd9, dark = 0x5b3a9e;
-    J.legL = limb(root, -0.24, 0.8, 0, 0.36, 0.8, 0.36, dark);
-    J.legR = limb(root, 0.24, 0.8, 0, 0.36, 0.8, 0.36, dark);
-    box3(root, 0.9, 0.9, 0.62, body, 0, 1.25, 0);                 // торс
-    box3(root, 0.92, 0.12, 0.64, dark, 0, 0.9, 0);                // пояс
-    J.armL = limb(root, -0.6, 1.5, 0, 0.36, 0.8, 0.36, body);
-    J.armR = limb(root, 0.6, 1.5, 0, 0.36, 0.8, 0.36, body);
-    box3(J.armL, 0.44, 0.44, 0.44, SKIN, 0, -0.84, 0);            // кулаки
-    box3(J.armR, 0.44, 0.44, 0.44, SKIN, 0, -0.84, 0);
-    box3(root, 0.5, 0.5, 0.5, SKIN, 0, 1.95, 0);                  // голова
-    box3(root, 0.1, 0.22, 0.1, INK, -0.2, 2.25, 0);               // рога
-    box3(root, 0.1, 0.22, 0.1, INK, 0.2, 2.25, 0);
-    box3(root, 0.08, 0.06, 0.04, INK, -0.11, 1.98, 0.27);         // глаза
-    box3(root, 0.08, 0.06, 0.04, INK, 0.11, 1.98, 0.27);
   } else { // kliaksa: черепаха с шипом
     const teal = 0x2ec4b6, dark = 0x17776f;
     box3(root, 1.1, 0.34, 0.9, dark, 0, 0.5, 0);                  // брюхо
@@ -1085,7 +1062,7 @@ function spawnEnemies() {
       patrol: d.patrol || [d.x, d.x],
       onGround: false, blocked: { x: false, z: false },
       cool: 0, jumpCd: 1 + Math.random(), shootCd: 1,
-      rushT: 0, rushCd: 1 + Math.random(), slamT: 0, slamCd: 2,
+     
       attacking: false, attackT: 0, flash: 0, squash: 0,
       animT: Math.random() * 4,
       dead: false, deadT: 0, removed: false,
@@ -1141,7 +1118,7 @@ function updateEnemies(dt) {
       if (en.deadT <= 0) { scene.remove(en.root); en.removed = true; }
       continue;
     }
-    en.cool -= dt; en.jumpCd -= dt; en.shootCd -= dt; en.rushCd -= dt; en.slamCd -= dt;
+    en.cool -= dt; en.jumpCd -= dt; en.shootCd -= dt;
     en.flash = Math.max(0, en.flash - dt);
     en.squash = Math.max(0, en.squash - dt);
     en.vel.y = Math.max(en.vel.y - CFG.gravity * dt, -45);
@@ -1181,55 +1158,6 @@ function updateEnemies(dt) {
       }
     }
 
-    if (en.type === 'begun') {
-      const dy = Math.abs(player.pos.y - en.pos.y);
-      if (en.rushT > 0) {
-        // рывок в сторону игрока; останавливается у края или стены
-        en.rushT -= dt;
-        en.dir = dx >= 0 ? 1 : -1;
-        en.vel.x = en.dir * 8;
-        en.flash = 0.1;
-        const ledge = en.onGround && !probeGroundAt(en.pos.x + en.dir * (en.w / 2 + 0.3), en.pos.y, en.pos.z, 0.1);
-        if (en.blocked.x || ledge) { en.rushT = 0; en.rushCd = 1.6; en.vel.x = 0; }
-      } else {
-        if (en.rushCd <= 0 && en.onGround && dist < 7 && dy < 2) { en.rushT = 0.9; en.flash = 0.3; }
-        if (en.blocked.x || (en.onGround && !probeGroundAt(en.pos.x + en.dir * (en.w / 2 + 0.3), en.pos.y, en.pos.z, 0.1))) en.dir = -en.dir;
-        if (en.pos.x > en.patrol[1]) en.dir = -1;
-        if (en.pos.x < en.patrol[0]) en.dir = 1;
-        en.vel.x = en.dir * 1.2;
-      }
-      en.face = en.dir;
-    } else if (en.type === 'gromila') {
-      const dy = Math.abs(player.pos.y - en.pos.y);
-      if (en.slamT > 0) {
-        // замах: стоит и краснеет, затем бьёт по земле
-        en.slamT -= dt;
-        en.vel.x = 0;
-        en.flash = 0.1;
-        if (en.slamT <= 0) {
-          en.slamCd = 2.2;
-          burst(en.pos.x, en.pos.y, en.pos.z, { n: 18, color: 0x2b2b2b, speed: 6, up: 3, size: 0.18, life: 0.6 });
-          shakeT = 0.35;
-          if (!dead && dist < 3.2 && dy < 2.5) damagePlayer(1, en.pos.x, en.pos.z, 'Громила ударил об землю!');
-        }
-      } else if (en.onGround && en.slamCd <= 0 && dist < 2.8 && dy < 2.5) {
-        en.slamT = 0.8;
-        en.dir = dx >= 0 ? 1 : -1;
-      } else {
-        const chase = dist < 12 && dy < 3;
-        const edge = en.onGround && !probeGroundAt(en.pos.x + en.dir * (en.w / 2 + 0.3), en.pos.y, en.pos.z, 0.1);
-        if (chase) en.dir = dx >= 0 ? 1 : -1;
-        else {
-          if (en.blocked.x || edge) en.dir = -en.dir;
-          if (en.pos.x > en.patrol[1]) en.dir = -1;
-          if (en.pos.x < en.patrol[0]) en.dir = 1;
-        }
-        const stop = en.blocked.x || (chase && edge);
-        en.vel.x = stop ? 0 : en.dir * (chase ? 1.9 : 0.9);
-      }
-      en.face = en.dir;
-    }
-
     en.blocked.x = false; en.blocked.z = false;
     moveAxis(en, 'x', en.vel.x * dt);
     moveAxis(en, 'z', en.vel.z * dt);
@@ -1239,10 +1167,8 @@ function updateEnemies(dt) {
     // контакт с игроком
     if (!dead && overlap(entBox(en), entBox(player))) {
       const sd = player.pos.x >= en.pos.x ? 1 : -1;
-      if ((en.type === 'chuvak' || en.type === 'begun') && en.cool <= 0) {
-        if (damagePlayer(1, en.pos.x, en.pos.z, en.type === 'begun' ? 'Бегун сбил!' : 'Чувак толкнул!')) en.cool = 1.0;
-      } else if (en.type === 'gromila') {
-        if (en.cool <= 0) { player.vel.x += sd * 5; player.lock = 0.15; en.cool = 0.6; }
+      if (en.type === 'chuvak' && en.cool <= 0) {
+        if (damagePlayer(1, en.pos.x, en.pos.z, 'Чувак толкнул!')) en.cool = 1.0;
       } else if (en.type === 'kliaksa') {
         const feetAbove = player.pos.y >= en.pos.y + en.h * 0.7 && player.vel.y <= 0;
         if (feetAbove) {
@@ -1261,7 +1187,7 @@ function updateEnemies(dt) {
 
     // анимация модели: шаг, прыжок, замах, покачивание
     const moving = Math.abs(en.vel.x) > 0.1 && en.onGround;
-    if (moving) en.animT += dt * (en.type === 'begun' && en.rushT > 0 ? 12 : 7);
+    if (moving) en.animT += dt * 7;
     const air = !en.onGround;
     const sw = moving ? Math.sin(en.animT) : 0;
     const J = en.model.J;
@@ -1271,17 +1197,9 @@ function updateEnemies(dt) {
     } else {
       J.legL.rotation.x = air ? -0.5 : sw * 0.6;
       J.legR.rotation.x = air ? -0.5 : -sw * 0.6;
-      if (en.type === 'gromila') {
-        const windup = en.slamT > 0;
-        J.armL.rotation.x = windup ? -2.8 : -sw * 0.5;
-        J.armR.rotation.x = windup ? -2.8 : sw * 0.5;
-      } else if (en.type === 'strelok') {
+      if (en.type === 'strelok') {
         J.armL.rotation.x = -1.25;   // винтовка у плеча
         J.armR.rotation.x = -1.25;
-      } else if (en.type === 'begun') {
-        const rush = en.rushT > 0;
-        J.armL.rotation.x = rush ? -0.9 : -sw * 0.7;
-        J.armR.rotation.x = rush ? -0.9 : sw * 0.7;
       } else {
         J.armL.rotation.x = -sw * 0.7;
         J.armR.rotation.x = sw * 0.7;
@@ -1333,10 +1251,9 @@ function punch() {
     en.hp--;
     en.flash = 0.15;
     en.squash = 0.25;
-    const kb = en.type === 'gromila' ? 0.35 : 1;
-    en.vel.x += fwd.x * 5 * kb;
-    en.vel.z += fwd.z * 5 * kb;
-    en.vel.y = 4 * kb + 1;
+    en.vel.x += fwd.x * 5;
+    en.vel.z += fwd.z * 5;
+    en.vel.y = 5;
     burst(en.pos.x, en.pos.y + en.sh * 0.5, en.pos.z, { n: 10, color: 0x2b2b2b, speed: 5 });
     shakeT = Math.max(shakeT, 0.08);
     hitStop = Math.max(hitStop, en.hp <= 0 ? 0.09 : 0.04);
@@ -1701,7 +1618,7 @@ function loadLevel(idx) {
 
   if (!owned.has(tool)) tool = 0;
   setTool(tool);
-  showMsg(LEVEL.name, 2000);
+  showMsg(LEVEL.intro ? `${LEVEL.name}. ${LEVEL.intro}` : LEVEL.name, 2800);
 }
 
 function onFinish() {
