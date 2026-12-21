@@ -1,0 +1,2173 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<title>Parkour Builder</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f6f2e7; color: #222; font-family: "Comic Sans MS", "Segoe Print", "Bradley Hand", cursive; user-select: none; }
+  canvas { display: block; }
+  /* бумага с зернистостью карандаша */
+  #paper { position: fixed; inset: 0; pointer-events: none; opacity: .55; mix-blend-mode: multiply;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.45  0 0 0 0 0.42  0 0 0 0 0.38  0 0 0 0.35 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+  #dmg { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(200,30,30,.6) 100%); }
+  #hud { position: fixed; inset: 0; pointer-events: none; }
+  .card { position: absolute; background: #fffdf6; border: 2px solid #2b2b2b; border-radius: 10px 14px 12px 16px; box-shadow: 3px 4px 0 #2b2b2b; padding: 8px 12px; }
+  #info { top: 12px; left: 12px; font-size: 14px; line-height: 1.4; }
+  #timer { top: 12px; right: 12px; font-size: 22px; font-variant-numeric: tabular-nums; }
+  #combo { position: absolute; top: 50px; right: 12px; font-size: 26px; font-weight: bold; color: #e63946; opacity: 0; transition: opacity .2s; text-shadow: 2px 2px 0 #fff; }
+  #combo.pop { animation: pop .3s ease-out; }
+  #hearts { top: 10px; left: 50%; transform: translateX(-50%); font-size: 30px; color: #d62828; letter-spacing: 6px; padding: 2px 16px; }
+  #hearts .lost { color: #c9c2b0; }
+  #hearts.hit { animation: shake .35s; }
+  #blockInfo { top: 70px; left: 50%; transform: translateX(-50%); font-size: 14px; display: none; }
+  #crosshair { position: absolute; left: 50%; top: 50%; width: 7px; height: 7px; margin: -3px 0 0 -3px; background: #2b2b2b; border-radius: 50%; }
+  #msg { position: absolute; top: 26%; left: 50%; transform: translateX(-50%); font-size: 26px; font-weight: bold; text-align: center; white-space: nowrap; color: #1a1a1a; transition: opacity .35s; }
+  #msg.show { animation: pop .35s ease-out; }
+  /* диалог туториала — отдельная панель снизу */
+  #tutor { bottom: 96px; left: 50%; transform: translateX(-50%); width: min(440px, 44vw); border-left: 8px solid #ffd54a; padding: 8px 12px 10px; display: none; background: rgba(255, 253, 246, .9); }
+  #tutor .speaker { font-size: 12px; text-transform: uppercase; color: #777; letter-spacing: 1px; }
+  #tutorTitle { font-weight: bold; font-size: 18px; }
+  #tutorText { font-size: 14px; min-height: 36px; margin-top: 4px; line-height: 1.4; }
+  #tutor .bar { height: 10px; border: 2px solid #2b2b2b; border-radius: 6px; margin-top: 8px; overflow: hidden; background: #fff; }
+  #tutor .bar i { display: block; height: 100%; width: 0; background: #ffd54a; transition: width .4s; }
+  #tools { bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; gap: 10px; padding: 6px; }
+  .slot { position: relative; width: 112px; padding: 5px; border: 2px solid #2b2b2b; border-radius: 8px; text-align: center; font-size: 13px; background: rgba(255, 255, 255, .9); }
+  .slot.active { background: #ffe27a; transform: translateY(-3px); }
+  #panel { bottom: 14px; left: 12px; font-size: 12px; min-width: 0; padding: 6px 10px; background: rgba(255, 253, 246, .85); }
+  body.nopanel #panel { display: none; }
+  #panel .title { font-weight: bold; margin-bottom: 2px; font-size: 14px; }
+  #panel .sub { font-weight: bold; margin-top: 6px; color: #b07d00; }
+  #panel .row { display: flex; align-items: center; gap: 8px; line-height: 1.9; }
+  #panel .keys { display: inline-flex; gap: 3px; min-width: 110px; }
+  #panel i { font-style: normal; font-family: monospace; background: #fff; border: 2px solid #2b2b2b; border-bottom-width: 4px; border-radius: 5px; padding: 0 6px; min-width: 18px; text-align: center; }
+  #panel i.pressed { background: #ffd54a; border-bottom-width: 2px; transform: translateY(2px); }
+  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(246,242,231,.92); pointer-events: auto; cursor: pointer; }
+  #start .card { position: static; max-width: 640px; padding: 24px 28px; line-height: 1.6; }
+  #start .card { margin: auto; }
+  #start h1 { margin: 0 0 8px; font-size: 28px; }
+  #start kbd { background: #fff; border: 2px solid #2b2b2b; border-radius: 5px; padding: 0 6px; font-family: monospace; }
+  #panel i.hint { background: #ffe27a; animation: pulse .8s ease-in-out infinite alternate; }
+  @keyframes pulse { to { transform: scale(1.12); } }
+  @keyframes pop { 0% { transform: translate(-50%, 0) scale(.7); } 60% { transform: translate(-50%, 0) scale(1.08); } 100% { transform: translate(-50%, 0) scale(1); } }
+  @keyframes shake { 0%,100% { transform: translate(-50%,0) rotate(0); } 25% { transform: translate(-50%,0) rotate(-6deg); } 75% { transform: translate(-50%,0) rotate(6deg); } }
+  /* ===== Сенсорное управление (телефоны и планшеты) ===== */
+  .touchOnly { display: none; }
+  #start { overflow-y: auto; }
+  .menuBtns { display: flex; flex-direction: column; gap: 10px; margin: 14px 0 8px; }
+  .mbtn { font: bold 18px "Comic Sans MS", "Segoe Print", cursive; color: #1a1a1a; min-width: 240px; padding: 10px 16px;
+    border: 3px solid #2b2b2b; border-radius: 10px; background: #fff; box-shadow: 3px 4px 0 #2b2b2b; cursor: pointer; }
+  .mbtn.primary { background: #ffe27a; }
+  .mbtn:hover { transform: translate(-1px, -1px); }
+  .mbtn:active { transform: translate(2px, 2px); box-shadow: 1px 2px 0 #2b2b2b; }
+  .mbtn:focus-visible, .tog:focus-visible { outline: 3px solid #4a90e2; outline-offset: 2px; }
+  #menuSettings { min-width: min(440px, 88vw); }
+  .setRow { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 10px 0; font-size: 16px; }
+  .tog { font: bold 15px "Comic Sans MS", cursive; min-width: 90px; padding: 6px 10px; border: 2px solid #2b2b2b; border-radius: 8px; background: #fff; cursor: pointer; }
+  .tog.on { background: #b7f5c0; }
+  #setSens { width: 150px; }
+  body.touch { touch-action: none; -webkit-tap-highlight-color: transparent; }
+  body.touch .touchOnly { display: block; }
+  body.touch .pcOnly { display: none; }
+  #start { z-index: 10; }
+  body.touch #start { overflow-y: auto; }
+  body.touch #start .card { font-size: 14px; padding: 16px 18px; }
+  body.touch #start h1 { font-size: 22px; }
+  body.touch #panel, body.touch #blockInfo { display: none !important; }
+  body.touch #info { font-size: 12px; }
+  body.touch #hearts { top: 8px; font-size: 22px; letter-spacing: 3px; }
+  body.touch #timer { font-size: 16px; padding: 4px 8px; }
+  body.touch #combo { top: 40px; font-size: 20px; }
+  body.touch #crosshair { width: 5px; height: 5px; margin: -2px 0 0 -2px; }
+  body.touch #tools { top: 56px; bottom: auto; gap: 6px; }
+  body.touch .slot { width: 96px; font-size: 12px; padding: 4px; }
+  body.touch #tools .slot { pointer-events: auto; }
+  body.touch #tutor { top: 104px; bottom: auto; width: min(460px, 52vw); padding: 6px 10px 8px; }
+  body.touch #tutorText { font-size: 13px; min-height: 0; }
+  body.touch #tutor .bar { display: none; }
+  #touchUI, #touchTop { position: fixed; inset: 0; pointer-events: none; display: none; z-index: 5; }
+  body.touch #touchUI { display: block; }
+  #touchTop { top: 96px; left: auto; bottom: auto; right: 12px; gap: 8px; }
+  body.touch #touchTop { display: flex; }
+  #touchUI button, #touchTop button { pointer-events: auto; touch-action: none; position: absolute; box-sizing: border-box;
+    font: bold 14px "Comic Sans MS", "Segoe Print", cursive; color: #1a1a1a; background: #fffdf6; border: 3px solid #2b2b2b;
+    border-radius: 50%; box-shadow: 3px 4px 0 #2b2b2b; padding: 0; line-height: 1.1; }
+  #touchUI button.pressed { background: #ffd54a; transform: translateY(2px); box-shadow: 1px 2px 0 #2b2b2b; }
+  #touchTop { position: fixed; }
+  #touchTop button { position: static; width: 44px; height: 44px; font-size: 18px; }
+  #btns { position: absolute; right: 10px; bottom: calc(8px + env(safe-area-inset-bottom)); width: 300px; height: 200px; }
+  #bJump  { right: 0;   bottom: 0;   width: 96px; height: 96px; font-size: 15px; background: #ffe27a; }
+  #bAct   { right: 104px; bottom: 0; width: 96px; height: 96px; font-size: 15px; }
+  #bDash  { right: 0;   bottom: 104px; width: 70px; height: 70px; font-size: 13px; }
+  #bFlipB { right: 84px; bottom: 110px; width: 56px; height: 56px; font-size: 11px; }
+  #bFlipF { right: 146px; bottom: 110px; width: 56px; height: 56px; font-size: 11px; }
+  #bBlock { right: 208px; bottom: 0; width: 76px; height: 76px; font-size: 12px; }
+  #stick { position: fixed; width: 120px; height: 120px; margin: -60px 0 0 -60px; border: 3px solid #2b2b2b; border-radius: 50%;
+    background: rgba(255, 253, 246, .45); display: none; }
+  #stick.on { display: block; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border: 3px solid #2b2b2b;
+    border-radius: 50%; background: #ffd54a; }
+  #rotate { display: none; position: fixed; inset: 0; z-index: 30; background: #f6f2e7; align-items: center; justify-content: center;
+    font-size: 22px; font-weight: bold; text-align: center; padding: 20px; }
+  @media (orientation: portrait) { body.touch #rotate { display: flex; } }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="paper"></div>
+<div id="dmg"></div>
+
+<div id="hud">
+  <div id="info" class="card">
+    <b>Parkour Builder</b><br>
+    <span id="levelName"></span>
+  </div>
+  <div id="hearts" class="card"></div>
+  <div id="timer" class="card">0.00 c</div>
+  <div id="combo"></div>
+  <div id="blockInfo" class="card"></div>
+  <div id="crosshair"></div>
+  <div id="msg"></div>
+  <div id="tutor" class="card">
+    <div class="speaker">Наставник</div>
+    <div id="tutorTitle"></div>
+    <div id="tutorText"></div>
+    <div class="bar"><i id="tutorBar"></i></div>
+  </div>
+  <div id="tools"></div>
+  <div id="panel" class="card">
+    <div class="title">Управление</div>
+    <div class="row"><span class="keys"><i data-code="KeyW">W</i><i data-code="KeyA">A</i><i data-code="KeyS">S</i><i data-code="KeyD">D</i></span> ходьба и бег</div>
+    <div class="row"><span class="keys"><i data-code="Space">Space</i></span> прыжок / отпрыжка от стены</div>
+    <div class="row"><span class="keys"><i data-code="KeyF">F</i></span> рывок</div>
+    <div class="row"><span class="keys"><i data-code="KeyC">C</i><i data-code="KeyV">V</i></span> сальто в воздухе: назад / вперёд</div>
+    <div class="row"><span class="keys" id="digitKeys"></span> выбор инструмента</div>
+    <div class="row"><span class="keys"><i data-code="KeyR">R</i></span> рестарт уровня</div>
+    <div id="toolRows"></div>
+  </div>
+</div>
+
+<div id="touchTop">
+  <button data-tb="pause" aria-label="Пауза">II</button>
+  <button data-tb="restart" aria-label="Рестарт">↺</button>
+</div>
+<div id="touchUI">
+  <div id="stick"><div id="knob"></div></div>
+  <div id="btns">
+    <button id="bDash" data-tb="dash">РЫВОК</button>
+    <button id="bFlipB" data-tb="flipB">◀ сальто</button>
+    <button id="bFlipF" data-tb="flipF">сальто ▶</button>
+    <button id="bBlock" data-tb="block">БЛОК</button>
+    <button id="bAct" data-tb="act">УДАР</button>
+    <button id="bJump" data-tb="jump">ПРЫЖОК</button>
+  </div>
+</div>
+<div id="rotate">Поверните телефон горизонтально, чтобы играть</div>
+
+<div id="start">
+  <div class="card" id="menuMain">
+    <h1 id="menuTitle">Parkour Builder</h1>
+    <div id="startText"></div>
+    <div class="menuBtns">
+      <button id="btnPlay" class="mbtn primary">▶ Играть</button>
+      <button id="btnResume" class="mbtn primary" style="display:none">▶ Продолжить</button>
+      <button id="btnRestart" class="mbtn" style="display:none">↺ Рестарт уровня</button>
+      <button id="btnSettings" class="mbtn">⚙ Настройки</button>
+    </div>
+    <p class="pcOnly">
+      Начните с туториала: он научит паркуру, строительству и бою.<br>
+      <kbd>W A S D</kbd> — ходьба и бег &nbsp; <kbd>Space</kbd> — прыжок<br>
+      <kbd>F</kbd> — рывок &nbsp; <kbd>C</kbd> / <kbd>V</kbd> — сальто в воздухе<br>
+      <kbd>1</kbd> Кулаки &nbsp; <kbd>2</kbd> Блокер &nbsp; <kbd>3</kbd> Удалитель<br>
+      <kbd>ЛКМ</kbd> — действие &nbsp; колесо мыши — тип блока<br>
+      У вас 3 сердца. Враги и пули отнимают сердце и отбрасывают вас.<br>
+      <kbd>R</kbd> — рестарт уровня &nbsp; <kbd>Esc</kbd> — пауза
+    </p>
+    <p class="touchOnly">
+      Джойстик слева — ходьба и бег (бег всегда). Потяните по правой части экрана, чтобы смотреть.<br>
+      Кнопки справа: ПРЫЖОК, УДАР, РЫВОК, сальто ◀ ▶, БЛОК.<br>
+      Инструменты — нажмите их в верхней панели. Сердца — ваше здоровье.<br>
+      II — пауза, ↺ — рестарт уровня.
+    </p>
+  </div>
+  <div class="card" id="menuSettings" style="display:none">
+    <h1>Настройки</h1>
+    <div class="setRow"><span>Полный экран</span><button id="setFs" class="tog">выкл</button></div>
+    <div class="setRow pcOnly"><span>Панель управления</span><button id="setPanel" class="tog">вкл</button></div>
+    <div class="setRow pcOnly"><span>Чувствительность мыши</span><span><input id="setSens" type="range" min="0.001" max="0.006" step="0.0002"> <b id="setSensVal"></b></span></div>
+    <div class="menuBtns"><button id="btnBack" class="mbtn primary">← Назад</button></div>
+  </div>
+</div>
+
+<script type="module">
+// Загрузка three.js с несколькими запасными CDN
+const CDN_URLS = [
+  'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
+  'https://unpkg.com/three@0.160.0/build/three.module.js',
+  'https://esm.sh/three@0.160.0',
+];
+let THREE = null;
+for (const url of CDN_URLS) {
+  try { THREE = await import(url); break; }
+  catch (err) { console.warn('three.js не загрузился с', url, err); }
+}
+if (!THREE) throw new Error('three.js не загрузился ни с одного CDN');
+
+const V3 = THREE.Vector3;
+
+// ================= Графика: карандашный рисунок =================
+const PAPER = new THREE.Color(0xf6f2e7);
+const LIGHT_DIR = new V3(0.4, 1.0, 0.3).normalize();
+
+// Заливка: мягкий цвет бумаги + штриховка в тенях (диагонали карандаша)
+const pencilVS = `
+  varying vec3 vN;
+  void main() {
+    vN = normalize(mat3(modelMatrix) * normal);
+    gl_Position = projectionMatrix * viewMatrix * modelMatrix * vec4(position, 1.0);
+  }`;
+const pencilFS = `
+  uniform vec3 uColor;
+  uniform vec3 uPaper;
+  uniform vec3 uLight;
+  varying vec3 vN;
+  float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+  void main() {
+    vec3 n = normalize(vN);
+    float d = dot(n, normalize(uLight)) * 0.5 + 0.5;
+    vec2 p = gl_FragCoord.xy;
+    float g = hash(floor(p / 2.0));
+    float h1 = abs(fract((p.x + p.y) / 5.0) - 0.5);
+    float h2 = abs(fract((p.x - p.y) / 5.0) - 0.5);
+    vec3 base = mix(uPaper, uColor, 0.8);
+    float s = 1.0;
+    if (d < 0.8 && h1 < 0.14) s *= 0.82;
+    if (d < 0.6 && h2 < 0.14) s *= 0.76;
+    if (d < 0.4 && h1 < 0.3) s *= 0.7;
+    if (d < 0.2) s *= 0.82;
+    gl_FragColor = vec4(base * s * (0.95 + 0.07 * g), 1.0);
+  }`;
+
+function pencil(p = {}) {
+  return new THREE.ShaderMaterial({
+    uniforms: {
+      uColor: { value: new THREE.Color(p.color ?? 0xffffff) },
+      uPaper: { value: PAPER },
+      uLight: { value: LIGHT_DIR },
+    },
+    vertexShader: pencilVS,
+    fragmentShader: pencilFS,
+  });
+}
+
+// Контур: увеличенная копия (BackSide) с дрожанием линии и штриховым обрывом
+const inkVS = `
+  void main() {
+    float a = fract(sin(dot(position, vec3(127.1, 311.7, 74.7))) * 43758.5453);
+    float b = fract(sin(dot(position, vec3(269.5, 183.3, 91.7))) * 43758.5453);
+    vec3 p = position + (vec3(a, b, a * b) - 0.5) * 0.025;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+  }`;
+const inkFS = `
+  uniform vec3 uInk;
+  void main() {
+    float k = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    if (k < 0.1) discard;
+    gl_FragColor = vec4(uInk, 1.0);
+  }`;
+const outlineMat = new THREE.ShaderMaterial({
+  uniforms: { uInk: { value: new THREE.Color(0x2b2b2b) } },
+  vertexShader: inkVS,
+  fragmentShader: inkFS,
+  side: THREE.BackSide,
+});
+
+function addOutline(root, t = 0.06) {
+  const meshes = [];
+  root.traverse(o => { if (o.isMesh && !o.userData.isOutline) meshes.push(o); });
+  for (const m of meshes) {
+    const p = m.geometry.parameters || {};
+    const sx = p.width ?? 1, sy = p.height ?? 1, sz = p.depth ?? 1;
+    const ol = new THREE.Mesh(m.geometry, outlineMat);
+    ol.scale.set((sx + 2 * t) / sx, (sy + 2 * t) / sy, (sz + 2 * t) / sz);
+    ol.userData.isOutline = true;
+    ol.raycast = () => {};
+    ol.castShadow = false;
+    ol.receiveShadow = false;
+    m.add(ol);
+  }
+}
+
+// ================= Настройки =================
+const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
+if (isTouch) document.body.classList.add('touch');
+
+const CFG = {
+  gravity: 28, walkSpeed: 5, runSpeed: 10.5,
+  accelGround: 60, accelAir: 10,
+  jumpV: 9.6, climbSpeed: 4.5, ladderJumpOff: 0.3,
+  wallUp: 8.5, wallOut: 9, wallCd: 0.18, wallLock: 0.22,
+  dashSpeed: 22, dashCd: 0.8, dashLock: 0.22,
+  flipCd: 0.8, flipTime: 0.6, flipLock: 0.35,
+  playerW: 0.6, playerH: 1.8, eye: 1.6,
+  reach: 7, punchReach: 2.4, fallLimit: -12, stepUp: 0.55,
+  mouseSens: 0.0022,
+  maxHp: 3, invulTime: 1.0,
+};
+
+const BLOCKS = [
+  { id: 'cube',   name: 'Куб 1×1',     color: 0xa8a8a8 },
+  { id: 'half',   name: 'Плита 1×0.5', color: 0xcfcfcf },
+  { id: 'wall',   name: 'Стена 3×2',   color: 0x8f8f8f },
+  { id: 'ladder', name: 'Лестница',    color: 0xd9c24a },
+];
+
+const TOOL_NAMES = ['Кулаки', 'Блокер', 'Удалитель'];
+const TOOL_COLORS = [0xf4f4f4, 0x2d6cdf, 0xe0572b];
+
+const ENEMY_DEFS = {
+  chuvak:  { name: 'Чувак',   hp: 1, w: 0.7, h: 1.4, sw: 1.07, sh: 1.6 },
+  kliaksa: { name: 'Клякса',  hp: 2, w: 1.2, h: 0.9, sw: 1.45, sh: 1.0 },
+  strelok: { name: 'Стрелок', hp: 2, w: 0.7, h: 1.4, sw: 1.07, sh: 1.6 },
+  begun:   { name: 'Бегун',   hp: 1, w: 0.6, h: 1.4, sw: 1.0, sh: 1.5 },
+  gromila: { name: 'Громила', hp: 3, w: 1.1, h: 2.0, sw: 1.6, sh: 2.3 },
+};
+
+// Цвета: обычные объекты — серые карандашные, особые — цветные
+const G = 0xc4c4c4, G2 = 0xb4b4b4, GS = 0x8c8c8c;
+const RED = 0xff6b6b, GREEN = 0x4cd964;
+
+// ================= Уровни =================
+const TUTORIAL = {
+  name: 'Туториал — Основы',
+  spawn: { x: 0, y: 0, z: 2, yaw: 0 },
+  boxes: [
+    [-4, -1, -4,   4, 0,   4, G],
+    [-3, -1, -12,  3, 0,  -8, G],
+    [-3, -1, -22,  3, 0, -17, G2],
+    [-3, -1, -27,  3, 0, -24, G],
+    [-3, -1, -32,  3, 0, -29, G2],
+    [-2, -1, -40, -1, 2, -32, RED],
+    [ 1, -1, -40,  2, 2, -32, RED],
+    [-3, -1, -44,  3, 2, -40, G],
+    [-3, -1, -56,  3, 2, -53, G2],
+    [-4, -1, -66,  4, 2, -60, G],
+    [-4, -1, -74,  4, 2, -70, G2],
+    [-4, -1, -82,  4, 2, -78, G],
+    [-2, -1, -80,  2, 3, -79, GS],
+    [-4, -1, -90,  4, 2, -86, GREEN],
+  ],
+  finish: { minX: -4, maxX: 4, minZ: -90, maxZ: -86, minY: 1.5 },
+  zones: { Q: { minX: -3, maxX: 3, minZ: -56, maxZ: -53, minY: 1.5 } },
+  checkpoints: [
+    { zone: { minX: -4, maxX: 4, minZ: -46, maxZ: -39, minY: 1.5 }, spawn: { x: 0, y: 2, z: -42 } },
+    { zone: { minX: -4, maxX: 4, minZ: -58, maxZ: -52, minY: 1.5 }, spawn: { x: 0, y: 2, z: -55 } },
+    { zone: { minX: -4, maxX: 4, minZ: -72, maxZ: -68, minY: 1.5 }, spawn: { x: 3, y: 2, z: -72 } },
+    { zone: { minX: -4, maxX: 4, minZ: -81, maxZ: -78.5, minY: 1.5 }, spawn: { x: 3, y: 2, z: -80 } },
+  ],
+  pickups: [
+    { tool: 1, x: 0, y: 2, z: -42 },
+    { tool: 2, x: 0, y: 2, z: -54.5 },
+  ],
+  enemies: [
+    { type: 'chuvak',  x: 0,   y: 2, z: -63, patrol: [-2.5, 2.5] },
+    { type: 'kliaksa', x: 0,   y: 2, z: -72, patrol: [-2.5, 2.5] },
+    { type: 'strelok', x: 2.8, y: 2, z: -81 },
+  ],
+  steps: [
+    { title: 'Ходьба и бег', text: 'Вы бегаете всегда. Пройдите вперёд клавишами W A S D. Три сердца вверху — ваше здоровье.', hintKeys: ['KeyW', 'KeyA', 'KeyS', 'KeyD'], done: () => stats.moved > 4 },
+    { title: 'Прыжок', text: 'Space — прыжок. Разбегитесь и прыгните, чтобы перепрыгнуть провал.', hintKeys: ['Space'], done: () => stats.jumps > 0 },
+    { title: 'Рывок', text: 'F — короткий рывок вперёд. Он поможет перелететь более широкий провал.', hintKeys: ['KeyF'], done: () => stats.dashes > 0 },
+    { title: 'Сальто', text: 'Сальто работает только в воздухе: прыгните и нажмите C (назад) или V (вперёд).', hintKeys: ['KeyC', 'KeyV'], done: () => stats.flips > 0 },
+    { title: 'Отпрыжка от стены', text: 'Прыгайте внутри шахты между красными стенами. Space у стены в воздухе — оттолкнётесь вверх.', hintKeys: ['Space'], done: () => stats.wallJumps > 0 },
+    { title: 'Возьмите Блокер', text: 'Подойдите к синему предмету на платформе и возьмите его. Он появится в панели.', hintKeys: [], done: () => owned.has(1) },
+    { title: 'Постройте блок', text: 'Блокер (клавиша 2). ЛКМ ставит блок на поверхность, на которую вы смотрите. Колесо мыши меняет тип блока.', hintKeys: ['Digit2', 'Mouse0'], done: () => stats.blocksPlaced > 0 },
+    { title: 'Постройте мост', text: 'Провал слишком широк. Ставьте блоки один за другим, пока не доберётесь до другой платформы.', hintKeys: ['Mouse0'], done: () => stats.zones.has('Q') },
+    { title: 'Возьмите Удалитель', text: 'Подойдите к оранжевому предмету и возьмите его. Нажмите 3, чтобы выбрать Удалитель.', hintKeys: ['Digit3'], done: () => owned.has(2) },
+    { title: 'Удалите блок', text: 'ЛКМ по построенному блоку удаляет его. Блоки уровня удалить нельзя.', hintKeys: ['Mouse0'], done: () => stats.blocksRemoved > 0 },
+    { title: 'Кулаки и Чувак', text: 'Кулаки (1), ЛКМ — удар по врагу перед вами. Чувак толкает и бьёт (−1 сердце), но падает с одного удара.', hintKeys: ['Digit1', 'Mouse0'], done: () => stats.kills.has('chuvak') },
+    { title: 'Клякса', text: 'Шип Кляксы отнимает сердце, когда она прыгает на вас. Прыгните ей на спину — подбросит, а потом бейте сбоку (два удара).', hintKeys: ['Mouse0'], done: () => stats.kills.has('kliaksa') },
+    { title: 'Стрелок', text: 'Стрелок стреляет жёлтыми пулями (−1 сердце). Прячьтесь за укрытием, подходите и бейте (два удара).', hintKeys: ['Mouse0'], done: () => stats.kills.has('strelok') },
+    { title: 'Финиш', text: 'Вы готовы! Доберитесь до зелёного финиша — впереди Уровень 1.', hintKeys: [], done: () => false },
+  ],
+};
+
+const LEVEL1 = {
+  name: 'Уровень 1 — Разминка',
+  spawn: { x: 0, y: 0, z: 2, yaw: 0 },
+  boxes: [
+    [-4, -1, -4,   4, 0,   4, G],
+    [-3, -1, -12,  3, 0,  -8, G],
+    [-3, -1, -16,  3, 1, -14, G2],
+    [-2, -1, -24, -1, 4.5, -16, RED],
+    [ 1, -1, -24,  2, 4.5, -16, RED],
+    [-3, -1, -28,  3, 5,  -24, G],
+    [-3, -1, -34,  3, 5,  -31, G2],
+    [-1, -1, -40,  1, 6,  -37, G],
+    [-6, -1, -50,  6, 6,  -42, G2],
+    [-4, -1, -54,  4, 5,  -52, G],
+    [-2, -1, -58,  2, 6,  -56, G2],
+    [-2, -1, -64,  2, 6,  -61, G],
+    [-10,-1, -70, -6, 7,  -66, G],
+    [-16,-1, -74,-12, 7,  -70, G2],
+    [-22,-1, -78,-18, 8,  -74, RED],
+    [-30,-1, -88,-16, 8,  -80, GREEN],
+    [ 8,-1, -66, 10, 10, -64, GS],
+    [-26,-1, -62,-24, 12, -60, GS],
+  ],
+  finish: { minX: -30, maxX: -16, minZ: -88, maxZ: -80, minY: 7.5 },
+  zones: {},
+  pickups: [],
+  enemies: [
+    { type: 'chuvak',  x: 0,   y: 6, z: -46, patrol: [-4, 4] },
+    { type: 'kliaksa', x: -8,  y: 7, z: -68, patrol: [-9.5, -6.5] },
+    { type: 'strelok', x: -19, y: 8, z: -84 },
+  ],
+  steps: null,
+};
+
+const LEVEL2 = {
+  name: 'Уровень 2 — Спринт',
+  spawn: { x: 0, y: 0, z: 2, yaw: 0 },
+  boxes: [
+    [-4, -1, -4,   4, 0,   4, G],
+    [-3, -1, -16,  3, 0,  -4, G2],
+    [-3, -1, -24,  3, 1, -20, G],
+    [-3, -1, -32,  3, 2, -28, G2],
+    [-2, -1, -40,  2, 2, -36, G],
+    [-4, -1, -48,  4, 3, -44, G2],
+    [-4, -1, -56,  4, 3, -52, G],
+    [-3, -1, -64,  3, 4, -60, G2],
+    [-6, -1, -72, -1, 4, -68, G],
+    [ 1, -1, -76,  6, 4, -72, G2],
+    [-4, -1, -84,  4, 4, -80, G],
+    [-4, -1, -92,  4, 5, -88, GREEN],
+  ],
+  finish: { minX: -4, maxX: 4, minZ: -92, maxZ: -88, minY: 4.5 },
+  zones: {},
+  checkpoints: [
+    { zone: { minX: -3, maxX: 3, minZ: -31, maxZ: -29, minY: 1.5 }, spawn: { x: 0, y: 3.5, z: -30 } },
+    { zone: { minX: -4, maxX: 4, minZ: -47, maxZ: -45, minY: 2.5 }, spawn: { x: 0, y: 4.5, z: -46 } },
+    { zone: { minX: -3, maxX: 3, minZ: -63, maxZ: -61, minY: 3.5 }, spawn: { x: 0, y: 5.5, z: -62 } },
+    { zone: { minX: -4, maxX: 4, minZ: -83, maxZ: -81, minY: 3.5 }, spawn: { x: 0, y: 5.5, z: -82 } },
+  ],
+  pickups: [],
+  enemies: [
+    { type: 'chuvak',  x: 0,   y: 0, z: -10, patrol: [-2, 2] },   // знакомый враг на старте
+    { type: 'begun',   x: -1,  y: 3, z: -46, patrol: [-3, 3] },   // новичок: бегун
+    { type: 'chuvak',  x: 0,   y: 4, z: -62, patrol: [-2, 2] },
+    { type: 'begun',   x: 3.5, y: 4, z: -74, patrol: [1, 5.5] },
+    { type: 'begun',   x: -2,  y: 5, z: -90, patrol: [-3, 3] },
+  ],
+  steps: null,
+};
+
+const LEVEL3 = {
+  name: 'Уровень 3 — Громилы',
+  spawn: { x: 0, y: 0, z: 2, yaw: 0 },
+  boxes: [
+    [-4, -1, -4,   4, 0,   4, G],
+    [-12, -1, -30, 12, 0,  -4, G2],
+    [-7, 0, -16,  -5, 1.6, -14, G],
+    [ 5, 0, -22,   7, 1.6, -20, G],
+    [-8, -1, -44,  8, 1,  -34, G2],
+    [-6, -1, -52,  6, 2,  -48, G],
+    [-10, -1, -66, 10, 3, -56, G2],
+    [-3, -1, -74,  3, 3,  -70, G],
+    [-4, -1, -82,  4, 4,  -78, GREEN],
+  ],
+  finish: { minX: -4, maxX: 4, minZ: -82, maxZ: -78, minY: 3.5 },
+  zones: {},
+  checkpoints: [
+    { zone: { minX: -8, maxX: 8, minZ: -37, maxZ: -35, minY: 0.5 }, spawn: { x: 0, y: 2.5, z: -36 } },
+    { zone: { minX: -6, maxX: 6, minZ: -51, maxZ: -49, minY: 1.5 }, spawn: { x: 0, y: 3.5, z: -50 } },
+    { zone: { minX: -10, maxX: 10, minZ: -64, maxZ: -60, minY: 2.5 }, spawn: { x: 0, y: 4.5, z: -62 } },
+  ],
+  pickups: [],
+  enemies: [
+    { type: 'gromila', x: 0,  y: 0, z: -24, patrol: [-8, 8] },      // первый громила — один на арене
+    { type: 'gromila', x: 4,  y: 1, z: -40, patrol: [-7, 7] },      // второй громила + бегун
+    { type: 'begun',   x: -4, y: 1, z: -38, patrol: [-6, 6] },
+    { type: 'chuvak',  x: 0,  y: 2, z: -50, patrol: [-4, 4] },
+    { type: 'gromila', x: -5, y: 3, z: -60, patrol: [-8, 8] },      // финальная арена: громила + стрелок
+    { type: 'strelok', x: 6,  y: 3, z: -62 },
+  ],
+  steps: null,
+};
+
+const LEVELS = [TUTORIAL, LEVEL1, LEVEL2, LEVEL3];
+let LEVEL = null;
+let levelIdx = -1;
+
+// ================= Рендер и сцена =================
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, isTouch ? 1.5 : 2));
+renderer.setSize(innerWidth, innerHeight);
+
+const scene = new THREE.Scene();
+scene.background = PAPER.clone();
+scene.fog = new THREE.Fog(PAPER.clone(), 80, 220);
+
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 400);
+scene.add(camera);
+
+const worldGroup = new THREE.Group();
+scene.add(worldGroup);
+
+{ // облака (карандашные контуры)
+  const cloudMat = pencil({ color: 0xffffff });
+  for (let i = 0; i < 25; i++) {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(8 + Math.random() * 10, 2, 6 + Math.random() * 6), cloudMat);
+    const a = Math.random() * Math.PI * 2, r = 120 + Math.random() * 60;
+    c.position.set(Math.cos(a) * r, 40 + Math.random() * 30, -40 + Math.sin(a) * r);
+    addOutline(c, 0.3);
+    scene.add(c);
+  }
+}
+
+function makeBox(x0, y0, z0, x1, y1, z1, color) {
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0), pencil({ color }));
+  mesh.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  addOutline(mesh);
+  return mesh;
+}
+
+function disposeObj(obj) {
+  obj.traverse(o => {
+    if (o.geometry) o.geometry.dispose();
+    if (o.material && o.material.dispose) o.material.dispose();
+  });
+}
+
+// ================= Мир: уровень, построенные блоки =================
+const levelSolids = [];
+const levelMeshes = [];
+let levelObjs = [];
+
+const built = new Map();   // key "x,y,z" -> { obj, box, solid, group, kind, pop }
+let solids = [];
+let ladders = [];
+let targets = [];
+let groupCounter = 0;
+
+function rebuildLists() {
+  solids = [...levelSolids];
+  ladders = [];
+  targets = [...levelMeshes];
+  for (const e of built.values()) {
+    if (e.solid) solids.push(e.box);
+    else ladders.push(e.box);
+    targets.push(e.obj);
+  }
+}
+
+function makeLadder(c, n) {
+  const g = new THREE.Group();
+  const mat = pencil({ color: 0xd9c24a });
+  const alongZ = Math.abs(n.x) > 0.5;
+  g.position.set(c.x + 0.5 - n.x * 0.42, c.y + 0.5, c.z + 0.5 - n.z * 0.42);
+  const add = (w, h, d, px, py, pz) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(px, py, pz);
+    g.add(m);
+  };
+  for (const s of [-0.38, 0.38]) alongZ ? add(0.08, 1, 0.08, 0, 0, s) : add(0.08, 1, 0.08, s, 0, 0);
+  for (let k = 0; k < 5; k++) {
+    const y = -0.4 + k * 0.2;
+    alongZ ? add(0.08, 0.06, 0.76, 0, y, 0) : add(0.76, 0.06, 0.08, 0, y, 0);
+  }
+  addOutline(g, 0.03);
+  return g;
+}
+
+function addBlock(c, groupId, n) {
+  const key = `${c.x},${c.y},${c.z}`;
+  const obj = c.kind === 'ladder'
+    ? makeLadder(c, n)
+    : makeBox(c.x, c.y, c.z, c.x + 1, c.y + c.h, c.z + 1, c.color);
+  obj.userData.key = key;
+  obj.scale.setScalar(0.01);             // появление блока: «всплытие»
+  worldGroup.add(obj);
+  built.set(key, {
+    obj,
+    box: { min: new V3(c.x, c.y, c.z), max: new V3(c.x + 1, c.y + c.h, c.z + 1) },
+    solid: c.kind !== 'ladder',
+    group: groupId,
+    kind: c.kind,
+    pop: 0.2,
+  });
+}
+
+function removeGroup(groupId) {
+  for (const [k, e] of built) {
+    if (e.group === groupId) {
+      worldGroup.remove(e.obj);
+      disposeObj(e.obj);
+      built.delete(k);
+    }
+  }
+  rebuildLists();
+}
+
+// ================= Коллизии =================
+function overlap(a, b) {
+  return a.min.x < b.max.x && a.max.x > b.min.x &&
+         a.min.y < b.max.y && a.max.y > b.min.y &&
+         a.min.z < b.max.z && a.max.z > b.min.z;
+}
+
+function entBox(e, out = { min: new V3(), max: new V3() }) {
+  const hw = e.w / 2;
+  out.min.set(e.pos.x - hw, e.pos.y, e.pos.z - hw);
+  out.max.set(e.pos.x + hw, e.pos.y + e.h, e.pos.z + hw);
+  return out;
+}
+
+function approach(v, target, delta) {
+  if (v < target) return Math.min(v + delta, target);
+  return Math.max(v - delta, target);
+}
+
+function moveAxis(e, axis, amount) {
+  const hw = e.w / 2;
+  e.pos[axis] += amount;
+  const b = { min: new V3(), max: new V3() };
+  for (const s of solids) {
+    entBox(e, b);
+    if (!overlap(b, s)) continue;
+    if (axis === 'y') {
+      if (amount > 0) e.pos.y = s.min.y - e.h;
+      else e.pos.y = s.max.y;
+      e.vel.y = 0;
+      continue;
+    }
+    const step = s.max.y - e.pos.y;
+    if (e.onGround && step > 0 && step <= CFG.stepUp) {
+      e.pos.y = s.max.y + 0.001;
+      continue;
+    }
+    if (axis === 'x') {
+      if (amount > 0) e.pos.x = s.min.x - hw - 0.0001;
+      else e.pos.x = s.max.x + hw + 0.0001;
+      e.vel.x = 0;
+    } else {
+      if (amount > 0) e.pos.z = s.min.z - hw - 0.0001;
+      else e.pos.z = s.max.z + hw + 0.0001;
+      e.vel.z = 0;
+    }
+    if (e.blocked && amount !== 0) e.blocked[axis] = true;
+  }
+}
+
+function probeGroundAt(x, y, z, w) {
+  const hw = w / 2;
+  for (const s of solids) {
+    if (s.max.y > y + 0.001 || s.max.y < y - 0.06) continue;
+    if (x + hw > s.min.x && x - hw < s.max.x && z + hw > s.min.z && z - hw < s.max.z) return true;
+  }
+  return false;
+}
+
+function probeWall() {
+  const p = player;
+  const b = { min: new V3(), max: new V3() };
+  for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    entBox({ pos: new V3(p.pos.x + dx * 0.06, p.pos.y, p.pos.z + dz * 0.06), w: p.w, h: p.h }, b);
+    if (solids.some(s => overlap(b, s))) return { x: -dx, z: -dz };
+  }
+  return null;
+}
+
+function touchesLadder() {
+  if (player.ladderOff > 0 || ladders.length === 0) return false;
+  const b = entBox(player);
+  return ladders.some(l => overlap(b, l));
+}
+
+function inZone(pos, z) {
+  return pos.x >= z.minX && pos.x <= z.maxX && pos.z >= z.minZ && pos.z <= z.maxZ && pos.y >= z.minY;
+}
+
+// ================= Игрок =================
+const player = {
+  pos: new V3(), vel: new V3(),
+  w: CFG.playerW, h: CFG.playerH,
+  yaw: 0, pitch: 0,
+  onGround: false, onLadder: false, wall: null,
+  blocked: { x: false, z: false },
+  coyote: 0, jumpBuf: 0, lock: 0, ladderOff: 0,
+  dashCd: 0, flipCd: 0, flipUsed: false, wallCd: 0,
+  flipT: -1, flipDir: 1,
+};
+
+let hp = CFG.maxHp;
+let invul = 0;          // неуязвимость после удара
+let dmgFlash = 0;       // красная вспышка
+let shakeT = 0;         // тряска камеры
+
+let bobT = 0, landDip = 0, dashFov = 0, wasOnGround = true;
+
+let currentSpawn = null;
+function resetPlayer() {
+  const p = player, s = currentSpawn;
+  p.pos.set(s.x, s.y, s.z);
+  p.vel.set(0, 0, 0);
+  p.yaw = s.yaw; p.pitch = 0;
+  p.onGround = false; p.onLadder = false; p.wall = null;
+  p.coyote = 0; p.jumpBuf = 0; p.lock = 0; p.ladderOff = 0;
+  p.dashCd = 0; p.flipCd = 0; p.flipUsed = false; p.wallCd = 0;
+  p.flipT = -1;
+  invul = 0;
+}
+
+function forwardDir() { return new V3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); }
+function rightDir()   { return new V3(Math.cos(player.yaw), 0, -Math.sin(player.yaw)); }
+
+function inputDir() {
+  let f = 0, s = 0;
+  if (keys.KeyW) f += 1;
+  if (keys.KeyS) f -= 1;
+  if (keys.KeyD) s += 1;
+  if (keys.KeyA) s -= 1;
+  const d = new V3().addScaledVector(forwardDir(), f).addScaledVector(rightDir(), s);
+  if (d.lengthSq() > 0) d.normalize();
+  return d;
+}
+
+const stats = {
+  moved: 0, jumps: 0, dashes: 0, flips: 0, wallJumps: 0,
+  blocksPlaced: 0, blocksRemoved: 0,
+  kills: new Set(), zones: new Set(),
+};
+
+const owned = new Set([0]);
+let tool = 0;
+let blockIdx = 0;
+let punchT = -1;
+let won = false;
+let dead = false, deadT = 0;
+let elapsed = 0;
+let locked = false;
+let stepIdx = 0;
+let nextTimer = null;
+
+function jumpInput() { player.jumpBuf = 0.15; }
+
+function dash() {
+  const p = player;
+  if (won || dead || p.dashCd > 0) return;
+  const w = inputDir();
+  const dir = w.lengthSq() > 0 ? w : forwardDir();
+  p.vel.x = dir.x * CFG.dashSpeed;
+  p.vel.z = dir.z * CFG.dashSpeed;
+  p.lock = CFG.dashLock;
+  p.dashCd = CFG.dashCd;
+  dashFov = 14;
+  stats.dashes++;
+  burst(player.pos.x, player.pos.y + 0.2, player.pos.z, { n: 8, color: 0x8c8c8c, speed: 3, up: 0.5, size: 0.16, life: 0.4 });
+}
+
+function flip(dir) {
+  const p = player;
+  if (won || dead || p.onGround || p.flipCd > 0 || p.flipUsed) return;
+  const f = forwardDir();
+  p.flipUsed = true;
+  p.flipCd = CFG.flipCd;
+  p.flipT = 0;
+  p.flipDir = dir;
+  p.onGround = false;
+  p.coyote = 0;
+  if (dir < 0) {
+    p.vel.y = 9; p.vel.x = -f.x * 6; p.vel.z = -f.z * 6;
+  } else {
+    p.vel.y = 8; p.vel.x = f.x * 8; p.vel.z = f.z * 8;
+  }
+  p.lock = CFG.flipLock;
+  stats.flips++;
+}
+
+function physicsStep(dt) {
+  const p = player, v = p.vel;
+
+  p.coyote -= dt; p.jumpBuf -= dt; p.dashCd -= dt;
+  p.flipCd -= dt; p.wallCd -= dt; p.ladderOff -= dt;
+  p.lock = Math.max(0, p.lock - dt);
+
+  p.onLadder = touchesLadder();
+
+  const wish = inputDir();
+  const speed = CFG.runSpeed;   // бег включён всегда
+  if (p.lock <= 0) {
+    const rate = p.onGround ? CFG.accelGround : CFG.accelAir;
+    v.x = approach(v.x, wish.x * speed, rate * dt);
+    v.z = approach(v.z, wish.z * speed, rate * dt);
+  }
+
+  if (p.onLadder) {
+    v.y = keys.KeyW ? CFG.climbSpeed : keys.KeyS ? -CFG.climbSpeed : 0;
+  } else {
+    v.y = Math.max(v.y - CFG.gravity * dt, -45);
+  }
+
+  if (p.jumpBuf > 0) {
+    if (p.onLadder) {
+      v.y = CFG.jumpV * 0.8;
+      p.ladderOff = CFG.ladderJumpOff;
+      p.jumpBuf = 0;
+    } else if (p.onGround || p.coyote > 0) {
+      v.y = CFG.jumpV;
+      p.jumpBuf = 0;
+      p.coyote = 0;
+      p.onGround = false;
+      stats.jumps++;
+    } else if (p.wall && p.wallCd <= 0) {
+      v.x = p.wall.x * CFG.wallOut;
+      v.z = p.wall.z * CFG.wallOut;
+      v.y = CFG.wallUp;
+      p.jumpBuf = 0;
+      p.wallCd = CFG.wallCd;
+      p.lock = CFG.wallLock;
+      p.flipUsed = false;
+      stats.wallJumps++;
+    }
+  }
+
+  moveAxis(p, 'x', v.x * dt);
+  moveAxis(p, 'z', v.z * dt);
+  moveAxis(p, 'y', v.y * dt);
+
+  p.onGround = probeGroundAt(p.pos.x, p.pos.y, p.pos.z, p.w);
+  if (p.onGround) {
+    p.coyote = 0.1;
+    p.flipUsed = false;
+    p.wall = null;
+  } else {
+    p.wall = probeWall();
+    if (p.wall) p.flipUsed = false;
+  }
+}
+
+// ================= Здоровье =================
+const heartsEl = document.getElementById('hearts');
+const dmgEl = document.getElementById('dmg');
+
+function renderHearts() {
+  let html = '';
+  for (let i = 0; i < CFG.maxHp; i++) html += `<span class="${i < hp ? '' : 'lost'}">♥</span>`;
+  heartsEl.innerHTML = html;
+}
+
+// Урон: отбрасывает игрока от источника; при 0 здоровья — гибель
+function damagePlayer(amount, sx, sz, msg) {
+  if (dead || won || invul > 0) return false;
+  hp = Math.max(0, hp - amount);
+  invul = CFG.invulTime;
+  dmgFlash = 0.4;
+  shakeT = 0.3;
+  combo = 0; comboT = 0; updateComboHud();
+  const dx = player.pos.x - sx, dz = player.pos.z - sz;
+  const d = Math.hypot(dx, dz) || 1;
+  player.vel.x = dx / d * 8;
+  player.vel.z = dz / d * 8;
+  player.vel.y = 6;
+  player.lock = 0.3;
+  player.onGround = false;
+  heartsEl.classList.remove('hit');
+  void heartsEl.offsetWidth;
+  heartsEl.classList.add('hit');
+  renderHearts();
+  if (hp <= 0) killPlayer(msg || 'Вы погибли!');
+  else showMsg(msg || 'Ой!', 900);
+  return true;
+}
+
+function killPlayer(msg) {
+  if (dead || won) return;
+  dead = true;
+  deadT = 1.2;
+  player.vel.set(0, 0, 0);
+  showMsg(msg, 1100);
+}
+
+function respawnAfterDeath() {
+  dead = false;
+  if (hp <= 0) hp = CFG.maxHp;
+  renderHearts();
+  resetPlayer();
+  for (const b of bullets) scene.remove(b.mesh);
+  bullets = [];
+  spawnEnemies();
+}
+
+// ================= Враги =================
+const enemyFrames = {};
+let enemies = [];
+let bullets = [];
+let pickups = [];
+
+const bulletGeo = new THREE.SphereGeometry(0.12, 8, 6);
+const bulletMat = new THREE.MeshBasicMaterial({ color: 0xffd400 });
+
+// ================= Эффекты: частицы, пауза-удар, комбо =================
+const partTex = canvasTex(32, 32, c => { c.fillStyle = '#fff'; c.beginPath(); c.arc(16, 16, 14, 0, Math.PI * 2); c.fill(); });
+const partPool = [];
+let particles = [];
+let hitStop = 0;            // короткое замедление мира при ударе
+let combo = 0, comboT = 0;
+const comboEl = document.getElementById('combo');
+
+function updateComboHud() {
+  if (combo > 1) {
+    comboEl.textContent = `КОМБО ×${combo}`;
+    comboEl.classList.remove('pop');
+    void comboEl.offsetWidth;
+    comboEl.classList.add('pop');
+    comboEl.style.opacity = 1;
+  } else {
+    comboEl.style.opacity = 0;
+  }
+}
+
+function burst(x, y, z, o = {}) {
+  const { n = 8, color = 0x2b2b2b, speed = 4, life = 0.45, size = 0.12, up = 2 } = o;
+  for (let i = 0; i < n; i++) {
+    let m = partPool.pop();
+    if (!m) {
+      m = new THREE.Sprite(new THREE.SpriteMaterial({ map: partTex, transparent: true, depthWrite: false }));
+      scene.add(m);
+    }
+    m.visible = true;
+    m.material.color.set(color);
+    m.position.set(x, y, z);
+    const a = Math.random() * Math.PI * 2, s = speed * (0.3 + Math.random() * 0.7);
+    particles.push({ m, vx: Math.cos(a) * s, vy: up * (0.4 + Math.random()), vz: Math.sin(a) * s,
+                     life, t: life, size: size * (0.6 + Math.random() * 0.8) });
+  }
+}
+
+function updateParticles(dt) {
+  for (const p of particles) {
+    p.t -= dt;
+    if (p.t <= 0) { p.m.visible = false; partPool.push(p.m); p.dead = true; continue; }
+    p.vy -= 14 * dt;
+    p.m.position.x += p.vx * dt;
+    p.m.position.y += p.vy * dt;
+    p.m.position.z += p.vz * dt;
+    const k = p.t / p.life;
+    p.m.material.opacity = k;
+    p.m.scale.setScalar(p.size * (0.4 + 0.6 * k));
+  }
+  particles = particles.filter(p => !p.dead);
+}
+
+// ================= Модели врагов из кубов =================
+// Фигуры собраны из кубиков; суставы — группы-шарниры, которые качаются в анимации.
+// Модель смотрит в сторону +Z, в игре её поворачивают по направлению движения.
+const INK = 0x2b2b2b, SKIN = 0xfff8ec;
+function box3(parent, w, h, d, color, x, y, z) {
+  const m = makeBox(x - w / 2, y - h / 2, z - d / 2, x + w / 2, y + h / 2, z + d / 2, color);
+  parent.add(m);
+  return m;
+}
+function joint(parent, x, y, z) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  parent.add(g);
+  return g;
+}
+// Конечность висит от шарнира вниз
+function limb(parent, x, y, z, w, h, d, color) {
+  const j = joint(parent, x, y, z);
+  box3(j, w, h, d, color, 0, -h / 2, 0);
+  return j;
+}
+
+function buildEnemyModel(type) {
+  const root = new THREE.Group();
+  const J = {};
+  if (type === 'chuvak' || type === 'strelok') {
+    const shooter = type === 'strelok';
+    const body = shooter ? 0xe63946 : 0xff8c1a;
+    J.legL = limb(root, -0.15, 0.8, 0, 0.26, 0.8, 0.26, 0x3a3a3a);
+    J.legR = limb(root, 0.15, 0.8, 0, 0.26, 0.8, 0.26, 0x3a3a3a);
+    box3(root, 0.5, 0.52, 0.3, body, 0, 1.06, 0);                 // торс
+    J.armL = limb(root, -0.36, 1.28, 0, 0.18, 0.56, 0.18, body);
+    J.armR = limb(root, 0.36, 1.28, 0, 0.18, 0.56, 0.18, body);
+    box3(root, 0.4, 0.38, 0.4, SKIN, 0, 1.51, 0);                 // голова
+    box3(root, 0.07, 0.07, 0.04, INK, -0.1, 1.54, 0.21);          // глаза
+    box3(root, 0.07, 0.07, 0.04, INK, 0.1, 1.54, 0.21);
+    if (shooter) {
+      box3(root, 0.46, 0.2, 0.46, 0x4a4f57, 0, 1.66, 0);          // шлем
+      box3(root, 0.44, 0.06, 0.14, 0x4a4f57, 0, 1.6, 0.27);       // козырёк
+      box3(root, 0.08, 0.08, 0.85, 0x3b3b3b, 0.12, 1.12, 0.55);   // винтовка: ствол
+      box3(root, 0.1, 0.16, 0.28, 0x6b4a2b, 0.12, 1.1, 0.04);     // приклад
+    } else {
+      box3(root, 0.42, 0.1, 0.42, body, 0, 1.7, 0);               // шапка
+    }
+  } else if (type === 'begun') {
+    const body = 0xffd166;
+    J.legL = limb(root, -0.13, 0.78, 0, 0.22, 0.78, 0.24, 0x3a3a3a);
+    J.legR = limb(root, 0.13, 0.78, 0, 0.22, 0.78, 0.24, 0x3a3a3a);
+    const torso = joint(root, 0, 0.78, 0);
+    torso.rotation.x = -0.25;                                     // наклон вперёд
+    J.torso = torso;
+    box3(torso, 0.44, 0.56, 0.28, body, 0, 0.28, 0);
+    J.armL = limb(torso, -0.3, 0.5, 0, 0.16, 0.5, 0.16, body);
+    J.armR = limb(torso, 0.3, 0.5, 0, 0.16, 0.5, 0.16, body);
+    box3(torso, 0.38, 0.38, 0.38, SKIN, 0, 0.62, 0.02);           // голова
+    box3(torso, 0.4, 0.07, 0.4, 0xe63946, 0, 0.76, 0.02);         // повязка
+    box3(torso, 0.07, 0.06, 0.04, INK, 0.08, 0.6, 0.21);          // глаза
+    box3(torso, 0.07, 0.06, 0.04, INK, -0.08, 0.6, 0.21);
+  } else if (type === 'gromila') {
+    const body = 0x8e5cd9, dark = 0x5b3a9e;
+    J.legL = limb(root, -0.24, 0.8, 0, 0.36, 0.8, 0.36, dark);
+    J.legR = limb(root, 0.24, 0.8, 0, 0.36, 0.8, 0.36, dark);
+    box3(root, 0.9, 0.9, 0.62, body, 0, 1.25, 0);                 // торс
+    box3(root, 0.92, 0.12, 0.64, dark, 0, 0.9, 0);                // пояс
+    J.armL = limb(root, -0.6, 1.5, 0, 0.36, 0.8, 0.36, body);
+    J.armR = limb(root, 0.6, 1.5, 0, 0.36, 0.8, 0.36, body);
+    box3(J.armL, 0.44, 0.44, 0.44, SKIN, 0, -0.84, 0);            // кулаки
+    box3(J.armR, 0.44, 0.44, 0.44, SKIN, 0, -0.84, 0);
+    box3(root, 0.5, 0.5, 0.5, SKIN, 0, 1.95, 0);                  // голова
+    box3(root, 0.1, 0.22, 0.1, INK, -0.2, 2.25, 0);               // рога
+    box3(root, 0.1, 0.22, 0.1, INK, 0.2, 2.25, 0);
+    box3(root, 0.08, 0.06, 0.04, INK, -0.11, 1.98, 0.27);         // глаза
+    box3(root, 0.08, 0.06, 0.04, INK, 0.11, 1.98, 0.27);
+  } else { // kliaksa: черепаха с шипом
+    const teal = 0x2ec4b6, dark = 0x17776f;
+    box3(root, 1.1, 0.34, 0.9, dark, 0, 0.5, 0);                  // брюхо
+    box3(root, 1.0, 0.3, 0.84, teal, 0, 0.8, 0);                  // панцирь
+    box3(root, 0.6, 0.12, 0.5, 0x7fe6dc, -0.1, 0.97, 0.05);       // блик
+    box3(root, 0.14, 0.4, 0.14, 0xff5a5a, 0, 1.15, -0.05);        // шип
+    J.legs = [[-0.38, 0.3], [0.38, 0.3], [-0.38, -0.3], [0.38, -0.3]]
+      .map(([x, z]) => limb(root, x, 0.5, z, 0.2, 0.5, 0.2, dark));
+    J.head = joint(root, 0, 0.72, 0.56);
+    box3(J.head, 0.42, 0.38, 0.42, teal, 0, 0, 0.1);
+    box3(J.head, 0.12, 0.12, 0.04, 0xffffff, 0.1, 0.06, 0.32);    // глаз
+    box3(J.head, 0.06, 0.06, 0.04, INK, 0.1, 0.06, 0.34);
+    box3(J.head, 0.2, 0.04, 0.03, INK, 0, -0.08, 0.33);           // улыбка
+  }
+  const mats = [];
+  root.traverse(o => {
+    if (o.isMesh && !o.userData.isOutline) {
+      mats.push(o.material);
+      o.material.userData.base = o.material.uniforms.uColor.value.getHex();
+    }
+  });
+  return { root, J, mats };
+}
+
+function canvasTex(w, h, draw) {
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  draw(cv.getContext('2d'));
+  return new THREE.CanvasTexture(cv);
+}
+
+function spawnEnemies() {
+  for (const en of enemies) scene.remove(en.root);
+  enemies = [];
+  for (const d of LEVEL.enemies || []) {
+    const def = ENEMY_DEFS[d.type];
+    const model = buildEnemyModel(d.type);
+    model.root.position.set(d.x, d.y, d.z);
+    scene.add(model.root);
+    enemies.push({
+      type: d.type, def, model, root: model.root, mats: model.mats, hot: false,
+      pos: new V3(d.x, d.y, d.z), vel: new V3(),
+      w: def.w, h: def.h, sh: def.sh,
+      hp: def.hp, dir: 1, face: 1,
+      patrol: d.patrol || [d.x, d.x],
+      onGround: false, blocked: { x: false, z: false },
+      cool: 0, jumpCd: 1 + Math.random(), shootCd: 1,
+      rushT: 0, rushCd: 1 + Math.random(), slamT: 0, slamCd: 2,
+      attacking: false, attackT: 0, flash: 0, squash: 0,
+      animT: Math.random() * 4,
+      dead: false, deadT: 0, removed: false,
+    });
+  }
+}
+
+// Подсветка попадания: все кубики модели краснеют
+function setHot(en, hot) {
+  if (en.hot === hot) return;
+  en.hot = hot;
+  for (const m of en.mats) m.uniforms.uColor.value.setHex(hot ? 0xff6b6b : m.userData.base);
+}
+
+function hasLOS(a, b) {
+  for (let i = 1; i < 12; i++) {
+    const t = i / 12;
+    const x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t;
+    for (const s of solids) {
+      if (x > s.min.x && x < s.max.x && y > s.min.y && y < s.max.y && z > s.min.z && z < s.max.z) return false;
+    }
+  }
+  return true;
+}
+
+function shoot(en) {
+  const from = new V3(en.pos.x + en.face * 0.3, en.pos.y + en.sh * 0.55, en.pos.z);
+  const to = new V3(player.pos.x, player.pos.y + 1.0, player.pos.z);
+  const dir = to.sub(from).normalize().multiplyScalar(14);
+  const mesh = new THREE.Mesh(bulletGeo, bulletMat);
+  mesh.position.copy(from);
+  scene.add(mesh);
+  bullets.push({ mesh, pos: from.clone(), vel: dir, life: 4 });
+}
+
+function killEnemy(en) {
+  en.dead = true;
+  en.deadT = 0.5;
+  stats.kills.add(en.type);
+  combo++; comboT = 2.5; updateComboHud();
+  burst(en.pos.x, en.pos.y + en.sh * 0.5, en.pos.z, { n: 26, color: 0xffa000, speed: 8, up: 4, size: 0.16, life: 0.7 });
+  showMsg(combo > 1 ? `${en.def.name} побеждён! КОМБО ×${combo}` : `${en.def.name} побеждён!`, 1000);
+}
+
+function updateEnemies(dt) {
+  for (const en of enemies) {
+    if (en.dead) {
+      // анимация гибели: падает, вращается и гаснет
+      en.deadT -= dt;
+      en.root.rotation.z += dt * 6;
+      en.root.scale.setScalar(Math.max(0.01, en.deadT / 0.5));
+      en.root.position.y -= dt * 1.5;
+      if (en.deadT <= 0) { scene.remove(en.root); en.removed = true; }
+      continue;
+    }
+    en.cool -= dt; en.jumpCd -= dt; en.shootCd -= dt; en.rushCd -= dt; en.slamCd -= dt;
+    en.flash = Math.max(0, en.flash - dt);
+    en.squash = Math.max(0, en.squash - dt);
+    en.vel.y = Math.max(en.vel.y - CFG.gravity * dt, -45);
+    const dx = player.pos.x - en.pos.x, dz = player.pos.z - en.pos.z;
+    const dist = Math.hypot(dx, dz);
+
+    if (en.type === 'chuvak') {
+      if (en.blocked.x || (en.onGround && !probeGroundAt(en.pos.x + en.dir * (en.w / 2 + 0.3), en.pos.y, en.pos.z, 0.1))) en.dir = -en.dir;
+      if (en.pos.x > en.patrol[1]) en.dir = -1;
+      if (en.pos.x < en.patrol[0]) en.dir = 1;
+      en.vel.x = en.dir * 1.6;
+      en.face = en.dir;
+    } else if (en.type === 'kliaksa') {
+      if (en.attacking) {
+        en.attackT += dt;
+        if (en.onGround && en.attackT > 0.15) { en.attacking = false; en.jumpCd = 2.6; }
+      } else if (en.onGround) {
+        if (en.jumpCd <= 0 && dist < 5.5 && dist > 0) {
+          en.attacking = true; en.attackT = 0;
+          en.vel.x = dx / dist * 7; en.vel.z = dz / dist * 7; en.vel.y = 8;
+        } else {
+          if (en.blocked.x || !probeGroundAt(en.pos.x + en.dir * (en.w / 2 + 0.3), en.pos.y, en.pos.z, 0.1)) en.dir = -en.dir;
+          if (en.pos.x > en.patrol[1]) en.dir = -1;
+          if (en.pos.x < en.patrol[0]) en.dir = 1;
+          en.vel.x = en.dir * 1.0;
+          en.vel.z = 0;
+        }
+      }
+      en.face = dx >= 0 ? 1 : -1;
+    } else if (en.type === 'strelok') {
+      en.vel.x = 0; en.vel.z = 0;
+      en.face = dx >= 0 ? 1 : -1;
+      if (dist < 22 && en.shootCd <= 0) {
+        const a = new V3(en.pos.x, en.pos.y + en.sh * 0.55, en.pos.z);
+        const b = new V3(player.pos.x, player.pos.y + 1.0, player.pos.z);
+        if (hasLOS(a, b)) { shoot(en); en.shootCd = 1.8; }
+      }
+    }
+
+    if (en.type === 'begun') {
+      const dy = Math.abs(player.pos.y - en.pos.y);
+      if (en.rushT > 0) {
+        // рывок в сторону игрока; останавливается у края или стены
+        en.rushT -= dt;
+        en.dir = dx >= 0 ? 1 : -1;
+        en.vel.x = en.dir * 8;
+        en.flash = 0.1;
+        const ledge = en.onGround && !probeGroundAt(en.pos.x + en.dir * (en.w / 2 + 0.3), en.pos.y, en.pos.z, 0.1);
+        if (en.blocked.x || ledge) { en.rushT = 0; en.rushCd = 1.6; en.vel.x = 0; }
+      } else {
+        if (en.rushCd <= 0 && en.onGround && dist < 7 && dy < 2) { en.rushT = 0.9; en.flash = 0.3; }
+        if (en.blocked.x || (en.onGround && !probeGroundAt(en.pos.x + en.dir * (en.w / 2 + 0.3), en.pos.y, en.pos.z, 0.1))) en.dir = -en.dir;
+        if (en.pos.x > en.patrol[1]) en.dir = -1;
+        if (en.pos.x < en.patrol[0]) en.dir = 1;
+        en.vel.x = en.dir * 1.2;
+      }
+      en.face = en.dir;
+    } else if (en.type === 'gromila') {
+      const dy = Math.abs(player.pos.y - en.pos.y);
+      if (en.slamT > 0) {
+        // замах: стоит и краснеет, затем бьёт по земле
+        en.slamT -= dt;
+        en.vel.x = 0;
+        en.flash = 0.1;
+        if (en.slamT <= 0) {
+          en.slamCd = 2.2;
+          burst(en.pos.x, en.pos.y, en.pos.z, { n: 18, color: 0x2b2b2b, speed: 6, up: 3, size: 0.18, life: 0.6 });
+          shakeT = 0.35;
+          if (!dead && dist < 3.2 && dy < 2.5) damagePlayer(1, en.pos.x, en.pos.z, 'Громила ударил об землю!');
+        }
+      } else if (en.onGround && en.slamCd <= 0 && dist < 2.8 && dy < 2.5) {
+        en.slamT = 0.8;
+        en.dir = dx >= 0 ? 1 : -1;
+      } else {
+        const chase = dist < 12 && dy < 3;
+        const edge = en.onGround && !probeGroundAt(en.pos.x + en.dir * (en.w / 2 + 0.3), en.pos.y, en.pos.z, 0.1);
+        if (chase) en.dir = dx >= 0 ? 1 : -1;
+        else {
+          if (en.blocked.x || edge) en.dir = -en.dir;
+          if (en.pos.x > en.patrol[1]) en.dir = -1;
+          if (en.pos.x < en.patrol[0]) en.dir = 1;
+        }
+        const stop = en.blocked.x || (chase && edge);
+        en.vel.x = stop ? 0 : en.dir * (chase ? 1.9 : 0.9);
+      }
+      en.face = en.dir;
+    }
+
+    en.blocked.x = false; en.blocked.z = false;
+    moveAxis(en, 'x', en.vel.x * dt);
+    moveAxis(en, 'z', en.vel.z * dt);
+    moveAxis(en, 'y', en.vel.y * dt);
+    en.onGround = probeGroundAt(en.pos.x, en.pos.y, en.pos.z, en.w);
+
+    // контакт с игроком
+    if (!dead && overlap(entBox(en), entBox(player))) {
+      const sd = player.pos.x >= en.pos.x ? 1 : -1;
+      if ((en.type === 'chuvak' || en.type === 'begun') && en.cool <= 0) {
+        if (damagePlayer(1, en.pos.x, en.pos.z, en.type === 'begun' ? 'Бегун сбил!' : 'Чувак толкнул!')) en.cool = 1.0;
+      } else if (en.type === 'gromila') {
+        if (en.cool <= 0) { player.vel.x += sd * 5; player.lock = 0.15; en.cool = 0.6; }
+      } else if (en.type === 'kliaksa') {
+        const feetAbove = player.pos.y >= en.pos.y + en.h * 0.7 && player.vel.y <= 0;
+        if (feetAbove) {
+          player.vel.y = 11;             // прыжок на спину — подбрасывает
+          en.cool = 0.3;
+        } else if (en.attacking) {
+          if (damagePlayer(1, en.pos.x, en.pos.z, 'Клякса ударила шипом!')) en.cool = 0.6;
+        } else if (en.cool <= 0) {
+          player.vel.y = 8;              // касание сбоку — подбрасывает
+          player.vel.x = sd * 5;
+          player.lock = 0.2;
+          en.cool = 0.6;
+        }
+      }
+    }
+
+    // анимация модели: шаг, прыжок, замах, покачивание
+    const moving = Math.abs(en.vel.x) > 0.1 && en.onGround;
+    if (moving) en.animT += dt * (en.type === 'begun' && en.rushT > 0 ? 12 : 7);
+    const air = !en.onGround;
+    const sw = moving ? Math.sin(en.animT) : 0;
+    const J = en.model.J;
+    if (en.type === 'kliaksa') {
+      J.legs.forEach((l, i) => { l.rotation.x = air || en.attacking ? -0.8 : (moving ? Math.sin(en.animT + (i % 2) * Math.PI) * 0.7 : 0); });
+      J.head.rotation.x = en.attacking ? -0.4 : 0;
+    } else {
+      J.legL.rotation.x = air ? -0.5 : sw * 0.6;
+      J.legR.rotation.x = air ? -0.5 : -sw * 0.6;
+      if (en.type === 'gromila') {
+        const windup = en.slamT > 0;
+        J.armL.rotation.x = windup ? -2.8 : -sw * 0.5;
+        J.armR.rotation.x = windup ? -2.8 : sw * 0.5;
+      } else if (en.type === 'strelok') {
+        J.armL.rotation.x = -1.25;   // винтовка у плеча
+        J.armR.rotation.x = -1.25;
+      } else if (en.type === 'begun') {
+        const rush = en.rushT > 0;
+        J.armL.rotation.x = rush ? -0.9 : -sw * 0.7;
+        J.armR.rotation.x = rush ? -0.9 : sw * 0.7;
+      } else {
+        J.armL.rotation.x = -sw * 0.7;
+        J.armR.rotation.x = sw * 0.7;
+      }
+    }
+    const bob = moving ? Math.abs(sw) * 0.06 : Math.sin(performance.now() / 400 + en.animT) * 0.02;
+    const sq = en.squash > 0 ? Math.sin(en.squash * 30) * 0.12 : 0;
+    en.root.position.set(en.pos.x, en.pos.y + bob, en.pos.z);
+    en.root.rotation.y = en.face >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    en.root.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+    setHot(en, en.flash > 0);
+  }
+  enemies = enemies.filter(e => !e.removed);
+}
+
+function pointInSolid(p) {
+  return solids.some(s => p.x > s.min.x && p.x < s.max.x && p.y > s.min.y && p.y < s.max.y && p.z > s.min.z && p.z < s.max.z);
+}
+
+function pointInPlayer(p) {
+  const hw = player.w / 2;
+  return Math.abs(p.x - player.pos.x) < hw && Math.abs(p.z - player.pos.z) < hw &&
+         p.y > player.pos.y && p.y < player.pos.y + player.h;
+}
+
+function updateBullets(dt) {
+  for (const b of bullets) {
+    b.life -= dt;
+    b.pos.addScaledVector(b.vel, dt);
+    b.mesh.position.copy(b.pos);
+    if (b.life <= 0 || pointInSolid(b.pos)) { b.dead = true; continue; }
+    if (!dead && pointInPlayer(b.pos)) {
+      b.dead = true;
+      damagePlayer(1, b.pos.x - b.vel.x * 0.1, b.pos.z - b.vel.z * 0.1, 'Пуля стрелка!');
+    }
+  }
+  for (const b of bullets) if (b.dead) scene.remove(b.mesh);
+  bullets = bullets.filter(b => !b.dead);
+}
+
+function punch() {
+  const fwd = forwardDir();
+  for (const en of enemies) {
+    if (en.dead) continue;
+    const dx = en.pos.x - player.pos.x, dz = en.pos.z - player.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d > CFG.punchReach || Math.abs(en.pos.y - player.pos.y) > 2) continue;
+    if (d > 0 && (dx * fwd.x + dz * fwd.z) / d < 0.4) continue;
+    en.hp--;
+    en.flash = 0.15;
+    en.squash = 0.25;
+    const kb = en.type === 'gromila' ? 0.35 : 1;
+    en.vel.x += fwd.x * 5 * kb;
+    en.vel.z += fwd.z * 5 * kb;
+    en.vel.y = 4 * kb + 1;
+    burst(en.pos.x, en.pos.y + en.sh * 0.5, en.pos.z, { n: 10, color: 0x2b2b2b, speed: 5 });
+    shakeT = Math.max(shakeT, 0.08);
+    hitStop = Math.max(hitStop, en.hp <= 0 ? 0.09 : 0.04);
+    if (en.hp <= 0) killEnemy(en);
+    return true;
+  }
+  return false;
+}
+
+// ================= Предметы-инструменты =================
+function spawnPickups() {
+  pickups = [];
+  for (const p of LEVEL.pickups || []) {
+    const sp = pickupModel(p.tool);
+    sp.position.set(p.x, p.y + 0.7, p.z);
+    sp.userData.baseY = p.y + 0.7;
+    worldGroup.add(sp);
+    levelObjs.push(sp);
+    pickups.push({ tool: p.tool, mesh: sp, x: p.x, y: p.y, z: p.z, taken: false });
+  }
+}
+
+function checkPickups() {
+  for (const pk of pickups) {
+    if (pk.taken) continue;
+    const dx = pk.x - player.pos.x, dz = pk.z - player.pos.z;
+    if (Math.hypot(dx, dz) < 1.3 && Math.abs(pk.y - player.pos.y) < 2) {
+      pk.taken = true;
+      worldGroup.remove(pk.mesh);
+      owned.add(pk.tool);
+      showMsg(`Получен: ${TOOL_NAMES[pk.tool]}`, 1500);
+      setTool(pk.tool);
+    }
+  }
+}
+
+// ================= Инструменты игрока: 2D-спрайты =================
+// Инструменты из кубов: модели для руки и для предметов на уровне
+function fistModel() {
+  const g = new THREE.Group();
+  box3(g, 0.2, 0.2, 0.24, 0xf4f4f4, 0, 0, -0.12);                 // кулак
+  box3(g, 0.22, 0.05, 0.06, 0x8c8c8c, 0, 0.1, -0.22);             // костяшки
+  box3(g, 0.14, 0.14, 0.2, 0x8c8c8c, 0, 0, 0.1);                  // рукав
+  return g;
+}
+function blockerModel() {
+  const g = new THREE.Group();
+  box3(g, 0.26, 0.26, 0.26, 0x2d6cdf, 0, 0, -0.18);               // блок
+  box3(g, 0.3, 0.06, 0.3, 0xcfcfcf, 0, 0.16, -0.18);              // крышка
+  box3(g, 0.12, 0.12, 0.14, 0x8c8c8c, 0, 0, 0.02);                // ручка
+  return g;
+}
+function removerModel() {
+  const g = new THREE.Group();
+  box3(g, 0.26, 0.26, 0.26, 0xe0572b, 0, 0, -0.18);               // куб
+  box3(g, 0.2, 0.05, 0.04, 0x2b2b2b, 0, 0, -0.33);                // полоса «−»
+  box3(g, 0.12, 0.12, 0.14, 0x8c8c8c, 0, 0, 0.02);                // ручка
+  return g;
+}
+// Предметы на уровне (крутятся, центр в нуле)
+function pickupModel(tool) {
+  const g = new THREE.Group();
+  if (tool === 0) {
+    box3(g, 0.4, 0.4, 0.4, 0xf4f4f4, 0, 0, 0);
+    box3(g, 0.44, 0.08, 0.12, 0x8c8c8c, 0, 0.22, 0.12);
+  } else if (tool === 1) {
+    box3(g, 0.42, 0.42, 0.42, 0x2d6cdf, 0, 0, 0);
+    box3(g, 0.48, 0.08, 0.48, 0xcfcfcf, 0, 0.25, 0);
+  } else {
+    box3(g, 0.42, 0.42, 0.42, 0xe0572b, 0, 0, 0);
+    box3(g, 0.3, 0.07, 0.07, 0x2b2b2b, 0, 0, 0.23);
+  }
+  return g;
+}
+
+const held = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
+held.forEach(g => camera.add(g));
+
+const fistR = fistModel();
+fistR.position.set(0.3, -0.3, -0.5);
+const fistL = fistModel();
+fistL.position.set(-0.3, -0.3, -0.5);
+held[0].add(fistR, fistL);
+
+const blockerObj = blockerModel();
+blockerObj.position.set(0.3, -0.28, -0.5);
+held[1].add(blockerObj);
+
+const removerObj = removerModel();
+removerObj.position.set(0.3, -0.28, -0.5);
+held[2].add(removerObj);
+const ghost = new THREE.Mesh(
+  new THREE.BoxGeometry(1, 1, 1),
+  new THREE.MeshBasicMaterial({ color: 0x33ff66, transparent: true, opacity: 0.35, depthWrite: false })
+);
+const highlight = new THREE.Mesh(
+  new THREE.BoxGeometry(1, 1, 1),
+  new THREE.MeshBasicMaterial({ color: 0xff3333, transparent: true, opacity: 0.35, depthWrite: false })
+);
+ghost.visible = false; highlight.visible = false;
+scene.add(ghost, highlight);
+
+const center = new THREE.Vector2(0, 0);
+const raycaster = new THREE.Raycaster();
+function castRay(maxDist) {
+  raycaster.far = maxDist;
+  raycaster.setFromCamera(center, camera);
+  const hits = raycaster.intersectObjects(targets, true);
+  return hits[0] || null;
+}
+
+function rootOf(obj) {
+  let o = obj;
+  while (o) {
+    if (o.userData.key !== undefined || o.userData.level) return o;
+    o = o.parent;
+  }
+  return null;
+}
+
+function planPlacement(hit) {
+  if (!hit) return null;
+  const n = hit.face.normal.clone().transformDirection(hit.object.matrixWorld);
+  const p = hit.point;
+  const cx = Math.floor(p.x + n.x * 0.5);
+  const cy = Math.floor(p.y + n.y * 0.5);
+  const cz = Math.floor(p.z + n.z * 0.5);
+  const type = BLOCKS[blockIdx];
+  const cells = [];
+
+  if (type.id === 'wall') {
+    const alongZ = Math.abs(n.x) > 0.5;
+    for (let i = -1; i <= 1; i++) {
+      for (let j = 0; j < 2; j++) {
+        cells.push({ x: cx + (alongZ ? 0 : i), y: cy + j, z: cz + (alongZ ? i : 0), kind: 'cube', h: 1, color: type.color });
+      }
+    }
+  } else if (type.id === 'half') {
+    cells.push({ x: cx, y: cy, z: cz, kind: 'half', h: 0.5, color: type.color });
+  } else if (type.id === 'ladder') {
+    cells.push({ x: cx, y: cy, z: cz, kind: 'ladder', h: 1, color: type.color });
+  } else {
+    cells.push({ x: cx, y: cy, z: cz, kind: 'cube', h: 1, color: type.color });
+  }
+
+  let valid = true;
+  if (type.id === 'ladder' && Math.abs(n.y) > 0.5) valid = false;
+  const pb = entBox(player);
+  for (const c of cells) {
+    if (built.has(`${c.x},${c.y},${c.z}`)) { valid = false; break; }
+    const cb = { min: new V3(c.x, c.y, c.z), max: new V3(c.x + 1, c.y + c.h, c.z + 1) };
+    if (solids.some(s => overlap(cb, s))) { valid = false; break; }
+    if (c.kind !== 'ladder' && overlap(cb, pb)) { valid = false; break; }
+  }
+  return { cells, valid, n };
+}
+
+function boundsOf(cells) {
+  const min = new V3(Infinity, Infinity, Infinity), max = new V3(-Infinity, -Infinity, -Infinity);
+  for (const c of cells) {
+    min.set(Math.min(min.x, c.x), Math.min(min.y, c.y), Math.min(min.z, c.z));
+    max.set(Math.max(max.x, c.x + 1), Math.max(max.y, c.y + c.h), Math.max(max.z, c.z + 1));
+  }
+  return { min, max };
+}
+
+function doAction() {
+  if (won || dead) return;
+  if (tool === 0) {
+    punchT = 0;
+    punch();
+  } else if (tool === 1) {
+    const plan = planPlacement(castRay(CFG.reach));
+    if (plan && plan.valid) {
+      const gid = ++groupCounter;
+      for (const c of plan.cells) addBlock(c, gid, plan.n);
+      stats.blocksPlaced += plan.cells.length;
+      rebuildLists();
+    } else {
+      showMsg('Здесь нельзя поставить блок', 700);
+    }
+  } else if (tool === 2) {
+    const hit = castRay(CFG.reach);
+    if (!hit) return;
+    const root = rootOf(hit.object);
+    if (!root) return;
+    if (root.userData.level) { showMsg('Блок уровня нельзя разрушить', 700); return; }
+    const e = built.get(root.userData.key);
+    if (e) { removeGroup(e.group); stats.blocksRemoved++; }
+  }
+}
+
+function setTool(i) {
+  if (!owned.has(i)) { showMsg('Инструмент ещё не получен', 900); return; }
+  tool = i;
+  held.forEach((g, idx) => g.visible = idx === i);
+  renderTools();
+  renderPanel();
+  updateHUD();
+}
+
+function cycleBlock(d) {
+  blockIdx = (blockIdx + d + BLOCKS.length) % BLOCKS.length;
+  updateHUD();
+}
+
+// ================= Камера и анимации игрока =================
+function updateCamera(dt) {
+  const p = player;
+  if (p.flipT >= 0) {
+    p.flipT += dt / CFG.flipTime;
+    if (p.flipT >= 1) p.flipT = -1;
+  }
+  let flipOff = 0;
+  if (p.flipT >= 0) {
+    const t = p.flipT;
+    const e = t * t * (3 - 2 * t);
+    flipOff = -p.flipDir * Math.PI * 2 * e;
+  }
+
+  // покачивание при ходьбе, приседание при приземлении
+  const hs = Math.hypot(p.vel.x, p.vel.z);
+  if (p.onGround && hs > 0.5) bobT += dt * hs * 1.4;
+  const bob = p.onGround ? Math.sin(bobT) * Math.min(hs, 9) * 0.006 : 0;
+  if (p.onGround && !wasOnGround && p.vel.y < 0) landDip = 0.12;
+  wasOnGround = p.onGround;
+  landDip = Math.max(0, landDip - dt * 0.8);
+
+  // тряска после урона
+  let sx = 0, sy = 0;
+  if (shakeT > 0) {
+    shakeT -= dt;
+    sx = (Math.random() - 0.5) * 0.12;
+    sy = (Math.random() - 0.5) * 0.12;
+  }
+
+  // рывок расширяет поле зрения
+  dashFov = Math.max(0, dashFov - dt * 40);
+  const sprint = p.onGround ? Math.min(1, Math.max(0, (hs - 7) / 3)) : 0;
+  const fov = 75 + dashFov + sprint * 5;
+  if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
+
+  camera.position.set(p.pos.x + sx, p.pos.y + CFG.eye + bob - landDip + sy, p.pos.z);
+  camera.rotation.set(p.pitch + flipOff, p.yaw, 0, 'YXZ');
+  camera.updateMatrixWorld();
+}
+
+// Руки: покачивание при ходьбе, подъём при прыжке, удар кулаком, «пружинка»
+function updateHeld(dt) {
+  if (punchT >= 0) {
+    punchT += dt / 0.25;
+    if (punchT >= 1) punchT = -1;
+  }
+  const k = punchT >= 0 ? Math.sin(Math.PI * punchT) : 0;
+  const hs = Math.hypot(player.vel.x, player.vel.z);
+  const sway = player.onGround ? Math.sin(bobT) * Math.min(hs, 9) * 0.004 : 0;
+  const rise = player.onGround ? 0 : 0.05;
+  const idle = Math.sin(performance.now() / 500) * 0.01;
+  // удар: кулак уходит вперёд и поворачивается
+  fistR.position.set(0.3 - k * 0.05, -0.3 + rise + sway + k * 0.05, -0.5 - k * 0.3);
+  fistR.rotation.x = -k * 0.4;
+  fistR.scale.setScalar(1 + k * 0.1);
+  fistL.position.y = -0.3 + rise - sway + idle;
+  blockerObj.position.y = -0.28 + rise + sway + idle;
+  removerObj.position.y = -0.28 + rise + sway + idle;
+}
+
+// Новые блоки «всплывают», пружиня
+function updateBlocks(dt) {
+  for (const e of built.values()) {
+    if (e.pop > 0) {
+      e.pop -= dt;
+      const t = Math.max(0, 1 - e.pop / 0.2);
+      const c1 = 1.70158, c3 = c1 + 1;
+      const s = 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      e.obj.scale.setScalar(Math.max(0.01, s));
+      if (e.pop <= 0) e.obj.scale.setScalar(1);
+    }
+  }
+}
+
+function updateTargets() {
+  ghost.visible = false;
+  highlight.visible = false;
+  if (tool === 1) {
+    const plan = planPlacement(castRay(CFG.reach));
+    if (plan && plan.cells.length) {
+      const b = boundsOf(plan.cells);
+      ghost.position.copy(b.min).add(b.max).multiplyScalar(0.5);
+      ghost.scale.copy(b.max).sub(b.min);
+      ghost.material.color.set(plan.valid ? 0x33ff66 : 0xff3333);
+      ghost.visible = true;
+    }
+  } else if (tool === 2) {
+    const hit = castRay(CFG.reach);
+    const root = hit && rootOf(hit.object);
+    const e = root && root.userData.key !== undefined ? built.get(root.userData.key) : null;
+    if (e) {
+      highlight.position.copy(e.box.min).add(e.box.max).multiplyScalar(0.5);
+      highlight.scale.copy(e.box.max).sub(e.box.min).multiplyScalar(1.02);
+      highlight.visible = true;
+    }
+  }
+}
+
+// ================= Уровни =================
+function loadLevel(idx) {
+  clearTimeout(nextTimer);
+  nextTimer = null;
+
+  for (const o of levelObjs) { worldGroup.remove(o); disposeObj(o); }
+  levelObjs = [];
+  for (const e of built.values()) { worldGroup.remove(e.obj); disposeObj(e.obj); }
+  built.clear();
+  levelSolids.length = 0;
+  levelMeshes.length = 0;
+
+  levelIdx = idx;
+  LEVEL = LEVELS[idx];
+  document.getElementById('levelName').textContent = LEVEL.name;
+
+  for (const [x0, y0, z0, x1, y1, z1, color] of LEVEL.boxes) {
+    const m = makeBox(x0, y0, z0, x1, y1, z1, color);
+    m.userData.level = true;
+    worldGroup.add(m);
+    levelObjs.push(m);
+    levelMeshes.push(m);
+    levelSolids.push({ min: new V3(x0, y0, z0), max: new V3(x1, y1, z1) });
+  }
+
+  {
+    const fx = LEVEL.finish.maxX - 1.5, fz = LEVEL.finish.minZ + 1.5, fy = LEVEL.finish.minY;
+    const pole = makeBox(fx - 0.1, fy, fz - 0.1, fx + 0.1, fy + 3, fz + 0.1, 0xdddddd);
+    scene.add(pole);
+    levelObjs.push(pole);
+    const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.7), pencil({ color: 0xff3b3b }));
+    flag.material.side = THREE.DoubleSide;
+    flag.position.set(fx + 0.6, fy + 2.4, fz);
+    scene.add(flag);
+    levelObjs.push(flag);
+  }
+
+  stats.moved = 0; stats.jumps = 0; stats.dashes = 0; stats.flips = 0; stats.wallJumps = 0;
+  stats.blocksPlaced = 0; stats.blocksRemoved = 0;
+  stats.kills = new Set(); stats.zones = new Set();
+  stepIdx = 0;
+  tutorTyped = -1;
+  won = false; dead = false; deadT = 0; elapsed = 0;
+  combo = 0; comboT = 0; updateComboHud();
+  hp = CFG.maxHp;
+  renderHearts();
+
+  for (const b of bullets) scene.remove(b.mesh);
+  bullets = [];
+  currentSpawn = LEVEL.spawn;
+  spawnPickups();
+  spawnEnemies();
+  resetPlayer();
+  rebuildLists();
+
+  if (!owned.has(tool)) tool = 0;
+  setTool(tool);
+  showMsg(LEVEL.name, 2000);
+}
+
+function onFinish() {
+  if (won) return;
+  won = true;
+  if (levelIdx + 1 < LEVELS.length) {
+    showMsg(`${LEVEL.name} пройден!`, 2500);
+    const next = levelIdx + 1;
+    nextTimer = setTimeout(() => { loadLevel(next); }, 2500);
+  } else {
+    showMsg(`Финиш! Время: ${elapsed.toFixed(2)} c. R — заново`, Infinity);
+  }
+}
+
+function restart() {
+  if (levelIdx === 0) { owned.clear(); owned.add(0); tool = 0; }
+  won = false;
+  loadLevel(levelIdx);
+  showMsg('Перезапуск', 800);
+}
+
+// ================= HUD =================
+const timerEl = document.getElementById('timer');
+const blockInfoEl = document.getElementById('blockInfo');
+const msgEl = document.getElementById('msg');
+const tutorEl = document.getElementById('tutor');
+const tutorTitleEl = document.getElementById('tutorTitle');
+const tutorTextEl = document.getElementById('tutorText');
+const tutorBarEl = document.getElementById('tutorBar');
+const toolsEl = document.getElementById('tools');
+let msgTimer = null;
+let tutorTyped = -1;      // сколько символов текста уже напечатано
+
+function showMsg(text, ms = 1500) {
+  msgEl.textContent = text;
+  msgEl.style.opacity = 1;
+  msgEl.classList.remove('show');
+  void msgEl.offsetWidth;
+  msgEl.classList.add('show');
+  clearTimeout(msgTimer);
+  if (ms !== Infinity) msgTimer = setTimeout(() => (msgEl.style.opacity = 0), ms);
+}
+
+function renderTools() {
+  toolsEl.innerHTML = [0, 1, 2].filter(i => owned.has(i))
+    .map(i => `<div class="slot ${i === tool ? 'active' : ''}" data-i="${i}">${i + 1}. ${TOOL_NAMES[i]}</div>`).join('');
+  updateTouchUI();
+}
+
+function renderPanel() {
+  document.getElementById('digitKeys').innerHTML = [0, 1, 2].filter(i => owned.has(i))
+    .map(i => `<i data-code="Digit${i + 1}">${i + 1}</i>`).join('');
+  const rows = {
+    0: `<div class="row"><span class="keys"><i data-mouse="0">ЛКМ</i></span> удар кулаком</div>`,
+    1: `<div class="row"><span class="keys"><i data-mouse="0">ЛКМ</i></span> поставить блок</div>
+        <div class="row"><span class="keys">колесо</span> тип блока</div>`,
+    2: `<div class="row"><span class="keys"><i data-mouse="0">ЛКМ</i></span> удалить построенный блок</div>`,
+  };
+  document.getElementById('toolRows').innerHTML =
+    `<div class="sub">Инструмент: ${TOOL_NAMES[tool]}</div>` + rows[tool];
+}
+
+function updateHUD() {
+  blockInfoEl.style.display = tool === 1 ? 'block' : 'none';
+  blockInfoEl.textContent = `Блок: ${BLOCKS[blockIdx].name}  ${isTouch ? '(кнопка БЛОК)' : '(колесо мыши)'}`;
+}
+
+// Диалог туториала: печатается по буквам, показывает прогресс
+function setHint(list) {
+  document.querySelectorAll('#panel [data-code]').forEach(el => el.classList.toggle('hint', list.includes(el.dataset.code)));
+  document.querySelectorAll('#panel [data-mouse]').forEach(el => el.classList.toggle('hint', list.includes('Mouse' + el.dataset.mouse)));
+}
+
+// Диалог туториала: печатается по буквам, подсвечивает нужные клавиши
+function updateTutorial(dt) {
+  if (!LEVEL.steps) { tutorEl.style.display = 'none'; setHint([]); return; }
+  tutorEl.style.display = 'block';
+  if (stepIdx < LEVEL.steps.length && LEVEL.steps[stepIdx].done()) {
+    stepIdx++;
+    tutorTyped = -1;
+    showMsg('✔ Выполнено', 900);
+  }
+  const s = LEVEL.steps[stepIdx];
+  const title = s ? `Шаг ${stepIdx + 1}/${LEVEL.steps.length}: ${s.title}` : 'Туториал пройден!';
+  const text = s ? touchText(s.text) : 'Финиш открыт — идите к зелёной зоне.';
+  if (tutorTyped < 0) { tutorTyped = 0; tutorTitleEl.textContent = title; }
+  if (tutorTyped < text.length) tutorTyped = Math.min(text.length, tutorTyped + dt * 45);
+  tutorTextEl.textContent = text.slice(0, Math.floor(tutorTyped));
+  tutorBarEl.style.width = `${(stepIdx / LEVEL.steps.length) * 100}%`;
+  setHint(s ? (s.hintKeys || []) : []);
+}
+
+// ================= Ввод =================
+const keys = {};
+let fallbackMode = false;
+let lastX = null, lastY = null;
+const startEl = document.getElementById('start');
+
+// ================= Меню и настройки =================
+const menuMain = document.getElementById('menuMain');
+const menuSettings = document.getElementById('menuSettings');
+const menuTitle = document.getElementById('menuTitle');
+const btnPlay = document.getElementById('btnPlay');
+const btnResume = document.getElementById('btnResume');
+const btnRestart = document.getElementById('btnRestart');
+const setFs = document.getElementById('setFs');
+const setPanel = document.getElementById('setPanel');
+const setSens = document.getElementById('setSens');
+const setSensVal = document.getElementById('setSensVal');
+let menuState = 'start';   // 'start' | 'pause'
+
+function showMenu(mode) {
+  menuState = mode;
+  const paused = mode === 'pause';
+  menuSettings.style.display = 'none';
+  menuMain.style.display = '';
+  menuTitle.textContent = paused ? 'Пауза' : 'Parkour Builder';
+  btnPlay.style.display = paused ? 'none' : '';
+  btnResume.style.display = paused ? '' : 'none';
+  btnRestart.style.display = paused ? '' : 'none';
+  (paused ? btnResume : btnPlay).focus({ preventScroll: true });
+}
+
+function openSettings(open) {
+  menuMain.style.display = open ? 'none' : '';
+  menuSettings.style.display = open ? '' : 'none';
+  if (open) refreshSettings();
+  (open ? document.getElementById('btnBack') : (menuState === 'pause' ? btnResume : btnPlay)).focus({ preventScroll: true });
+}
+
+function refreshSettings() {
+  const fs = !!document.fullscreenElement;
+  setFs.textContent = fs ? 'вкл' : 'выкл';
+  setFs.classList.toggle('on', fs);
+  const panelOn = !document.body.classList.contains('nopanel');
+  setPanel.textContent = panelOn ? 'вкл' : 'выкл';
+  setPanel.classList.toggle('on', panelOn);
+  setSens.value = CFG.mouseSens;
+  setSensVal.textContent = (CFG.mouseSens * 1000).toFixed(1);
+}
+
+function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen().catch(() => showMsg('Полный экран недоступен в этом браузере', 1800));
+  } catch (e) { showMsg('Полный экран недоступен в этом браузере', 1800); }
+}
+document.addEventListener('fullscreenchange', refreshSettings);
+
+function saveSettings() {
+  try {
+    localStorage.setItem('pb-settings', JSON.stringify({
+      sens: CFG.mouseSens, panel: !document.body.classList.contains('nopanel'),
+    }));
+  } catch (e) {}
+}
+function loadSettings() {
+  try {
+    const st = JSON.parse(localStorage.getItem('pb-settings') || '{}');
+    if (typeof st.sens === 'number') CFG.mouseSens = st.sens;
+    if (st.panel === false) document.body.classList.add('nopanel');
+  } catch (e) {}
+}
+
+setFs.addEventListener('click', toggleFullscreen);
+setPanel.addEventListener('click', () => {
+  document.body.classList.toggle('nopanel');
+  saveSettings(); refreshSettings();
+});
+setSens.addEventListener('input', () => {
+  CFG.mouseSens = +setSens.value;
+  saveSettings(); refreshSettings();
+});
+document.getElementById('btnSettings').addEventListener('click', () => openSettings(true));
+document.getElementById('btnBack').addEventListener('click', () => openSettings(false));
+btnRestart.addEventListener('click', () => { restart(); startPlay(); });
+
+addEventListener('keydown', e => {
+  if (startEl.style.display !== 'none') {
+    // в меню игровые клавиши не работают, Esc возвращает из настроек
+    if (e.code === 'Escape' && menuSettings.style.display !== 'none') openSettings(false);
+    return;
+  }
+  if (['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
+  keys[e.code] = true;
+  if (e.repeat) return;
+  switch (e.code) {
+    case 'Space':   jumpInput(); break;
+    case 'KeyF':    dash(); break;
+    case 'KeyC':    flip(-1); break;
+    case 'KeyV':    flip(1); break;
+    case 'KeyR':    restart(); break;
+    case 'Digit1':  setTool(0); break;
+    case 'Digit2':  setTool(1); break;
+    case 'Digit3':  setTool(2); break;
+    case 'Escape':  if (locked) pauseGame(); break;
+  }
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+function pauseGame() {
+  locked = false;
+  for (const k in keys) keys[k] = false;
+  startEl.style.display = 'flex';
+  showMenu('pause');
+}
+
+function startPlay() {
+  locked = true;
+  lastX = null; lastY = null;
+  startEl.style.display = 'none';
+  if (isTouch) { fallbackMode = true; enterFullscreen(); return; }
+  try {
+    const r = canvas.requestPointerLock();
+    if (r && r.catch) r.catch(() => { fallbackMode = true; });
+  } catch (e) { fallbackMode = true; }
+  setTimeout(() => { if (locked && !document.pointerLockElement) fallbackMode = true; }, 400);
+}
+window.gameStart = startPlay;
+
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && !fallbackMode && locked) pauseGame();
+});
+
+document.addEventListener('mousemove', e => {
+  if (!locked) return;
+  let dx, dy;
+  if (document.pointerLockElement) {
+    dx = e.movementX; dy = e.movementY;
+  } else {
+    if (lastX === null) { lastX = e.clientX; lastY = e.clientY; }
+    dx = e.clientX - lastX; dy = e.clientY - lastY;
+    lastX = e.clientX; lastY = e.clientY;
+  }
+  player.yaw -= dx * CFG.mouseSens;
+  player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - dy * CFG.mouseSens));
+});
+
+canvas.addEventListener('mousedown', e => {
+  if (locked && e.button === 0) doAction();
+});
+
+addEventListener('wheel', e => {
+  if (tool === 1) cycleBlock(e.deltaY > 0 ? 1 : -1);
+}, { passive: true });
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+// ================= Сенсорное управление =================
+const touchUI = document.getElementById('touchUI');
+const stickEl = document.getElementById('stick');
+const knobEl = document.getElementById('knob');
+const touchMap = new Map();           // id касания -> состояние
+const STICK_R = 56, TOUCH_LOOK = 0.0035;
+
+// Подсказки туториала для телефона: клавиши заменяются на кнопки экрана
+const TOUCH_TEXT = [
+  ['клавишами W A S D', 'джойстиком слева'],
+  ['Space у стены', 'кнопка ПРЫЖОК у стены'],
+  ['Space — прыжок', 'Кнопка ПРЫЖОК'],
+  ['F — короткий рывок', 'Кнопка РЫВОК: короткий рывок'],
+  ['нажмите C (назад) или V (вперёд)', 'нажмите САЛЬТО ◀ (назад) или САЛЬТО ▶ (вперёд)'],
+  ['Блокер (клавиша 2). ЛКМ ставит блок', 'Блокер (слот 2). Кнопка УДАР ставит блок'],
+  ['Колесо мыши меняет тип блока.', 'Кнопка БЛОК меняет тип блока.'],
+  ['Нажмите 3, чтобы выбрать', 'Нажмите слот 3, чтобы выбрать'],
+  ['Кулаки (1), ЛКМ — удар', 'Кулаки (слот 1), кнопка УДАР — удар'],
+  ['ЛКМ по построенному блоку', 'Кнопка УДАР по построенному блоку'],
+  ['ЛКМ', 'кнопка УДАР'],
+];
+function touchText(t) {
+  if (!isTouch) return t;
+  for (const [a, b] of TOUCH_TEXT) t = t.split(a).join(b);
+  return t;
+}
+
+function enterFullscreen() {
+  const el = document.documentElement;
+  try { if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen().catch(() => {}); } catch (e) {}
+  try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (e) {}
+}
+
+function updateTouchUI() {
+  if (!isTouch) return;
+  document.getElementById('bBlock').style.display = tool === 1 ? '' : 'none';
+  document.getElementById('bAct').textContent = ['УДАР', 'СТАВИТЬ', 'УДАЛИТЬ'][tool];
+}
+
+function touchButton(name) {
+  switch (name) {
+    case 'jump':    if (locked) jumpInput(); break;
+    case 'act':     if (locked) doAction(); break;
+    case 'dash':    if (locked) dash(); break;
+    case 'flipB':   if (locked) flip(-1); break;
+    case 'flipF':   if (locked) flip(1); break;
+    case 'block':   if (locked) cycleBlock(1); break;
+    case 'pause':   if (locked) pauseGame(); break;
+    case 'restart': if (locked) restart(); break;
+  }
+}
+
+addEventListener('touchstart', e => {
+  if (!isTouch) return;
+  // на экране меню касания обрабатываются кнопками (обычные click)
+  if (startEl.style.display !== 'none') return;
+  for (const t of e.changedTouches) {
+    e.preventDefault();
+    const btn = t.target.closest && t.target.closest('[data-tb]');
+    const slot = t.target.closest && t.target.closest('#tools [data-i]');
+    if (btn) {
+      btn.classList.add('pressed');
+      touchMap.set(t.identifier, { kind: 'btn', el: btn });
+      touchButton(btn.dataset.tb);
+    } else if (slot) {
+      setTool(+slot.dataset.i);
+    } else if (!locked) {
+      // вне игры касания не обрабатываются
+    } else if (t.clientX < innerWidth / 2) {
+      // левая половина: плавающий джойстик
+      touchMap.set(t.identifier, { kind: 'stick', x0: t.clientX, y0: t.clientY });
+      stickEl.style.left = t.clientX + 'px';
+      stickEl.style.top = t.clientY + 'px';
+      knobEl.style.transform = 'translate(0px, 0px)';
+      stickEl.classList.add('on');
+    } else {
+      // правая половина: взгляд
+      touchMap.set(t.identifier, { kind: 'look', x: t.clientX, y: t.clientY });
+    }
+  }
+}, { passive: false });
+
+addEventListener('touchmove', e => {
+  if (!isTouch) return;
+  for (const t of e.changedTouches) {
+    const s = touchMap.get(t.identifier);
+    if (!s) continue;
+    e.preventDefault();
+    if (s.kind === 'stick') {
+      let dx = t.clientX - s.x0, dy = t.clientY - s.y0;
+      const len = Math.hypot(dx, dy), k = len > STICK_R ? STICK_R / len : 1;
+      dx *= k; dy *= k;
+      knobEl.style.transform = `translate(${dx}px, ${dy}px)`;
+      const d = STICK_R * 0.3;
+      keys.KeyW = dy < -d; keys.KeyS = dy > d;
+      keys.KeyA = dx < -d; keys.KeyD = dx > d;
+    } else if (s.kind === 'look' && locked) {
+      player.yaw -= (t.clientX - s.x) * TOUCH_LOOK;
+      player.pitch = Math.max(-1.5, Math.min(1.5, player.pitch - (t.clientY - s.y) * TOUCH_LOOK));
+      s.x = t.clientX; s.y = t.clientY;
+    }
+  }
+}, { passive: false });
+
+function endTouch(e) {
+  if (!isTouch) return;
+  for (const t of e.changedTouches) {
+    const s = touchMap.get(t.identifier);
+    if (!s) continue;
+    e.preventDefault();
+    if (s.kind === 'btn') s.el.classList.remove('pressed');
+    if (s.kind === 'stick') {
+      keys.KeyW = keys.KeyA = keys.KeyS = keys.KeyD = false;
+      stickEl.classList.remove('on');
+    }
+    touchMap.delete(t.identifier);
+  }
+}
+addEventListener('touchend', endTouch, { passive: false });
+addEventListener('touchcancel', endTouch, { passive: false });
+
+
+// ================= Главный цикл =================
+let last = performance.now() / 1000;
+function frame(ms) {
+  const now = ms / 1000;
+  const dt = Math.min(now - last, 0.05);
+  last = now;
+
+  if (invul > 0) invul -= dt;
+  if (hitStop > 0) hitStop -= dt;
+  if (comboT > 0) { comboT -= dt; if (comboT <= 0) { combo = 0; updateComboHud(); } }
+  if (dmgFlash > 0) dmgFlash -= dt;
+  dmgEl.style.opacity = Math.max(0, dmgFlash / 0.4);
+
+  if (locked && !won) {
+    elapsed += dt;
+    if (dead) {
+      deadT -= dt;
+      if (deadT <= 0) respawnAfterDeath();
+    } else {
+      const prev = player.pos.clone();
+      const pvy = player.vel.y, pg = player.onGround;
+      const sub = dt * (hitStop > 0 ? 0.15 : 1) / 4;
+      for (let i = 0; i < 4 && !dead; i++) {
+        physicsStep(sub);
+        updateEnemies(sub);
+        updateBullets(sub);
+      }
+      if (!pg && player.onGround && pvy < -6) burst(player.pos.x, player.pos.y, player.pos.z, { n: 10, color: 0x8c8c8c, speed: 3, up: 0.6, size: 0.16, life: 0.5 });
+      if (player.onGround) stats.moved += Math.hypot(player.pos.x - prev.x, player.pos.z - prev.z);
+      if (!dead) {
+        if (player.pos.y < CFG.fallLimit) {
+          // падение: −1 сердце и возврат на старт
+          hp = Math.max(0, hp - 1);
+          renderHearts();
+          killPlayer(hp > 0 ? 'Вы упали! Возврат на старт' : 'Вы упали и погибли!');
+        } else if (inZone(player.pos, LEVEL.finish)) {
+          onFinish();
+        }
+        for (const cp of LEVEL.checkpoints || []) if (inZone(player.pos, cp.zone)) currentSpawn = cp.spawn;
+        if (LEVEL.zones) {
+          for (const [name, z] of Object.entries(LEVEL.zones)) if (inZone(player.pos, z)) stats.zones.add(name);
+        }
+        checkPickups();
+      }
+    }
+  }
+
+  for (const pk of pickups) {
+    if (pk.taken) continue;
+    pk.mesh.rotation.y += dt * 2;
+    pk.mesh.position.y = pk.mesh.userData.baseY + Math.sin(performance.now() / 300) * 0.12;
+  }
+  updateBlocks(dt);
+  updateParticles(dt);
+
+  updateCamera(dt);
+  updateHeld(dt);
+  updateTargets();
+  updateTutorial(dt);
+  timerEl.textContent = `${elapsed.toFixed(2)} c`;
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+// ================= Старт =================
+loadSettings();
+showMenu('start');
+loadLevel(0);
+renderHearts();
+renderPanel();
+renderTools();
+requestAnimationFrame(frame);
+window.gameReady = true;
+</script>
+<script>
+// Запасной обработчик: работает даже если модуль игры не загрузился
+const startBox = document.getElementById('start');
+function startFallback() {
+  if (window.gameStart) { window.gameStart(); return; }
+  document.getElementById('startText').textContent =
+    'Не удалось загрузить three.js (нет доступа к CDN). Проверьте интернет и обновите страницу.';
+}
+document.getElementById('btnPlay').addEventListener('click', startFallback);
+document.getElementById('btnResume').addEventListener('click', startFallback);
+setTimeout(() => {
+  if (!window.gameReady) {
+    document.getElementById('startText').textContent =
+      'Игра не загрузилась (three.js недоступен). Проверьте интернет и обновите страницу.';
+  }
+}, 10000);
+
+// Подсветка нажатых клавиш и кнопок мыши в панели
+addEventListener('keydown', e => document.querySelectorAll('#panel [data-code]').forEach(el => { if (el.dataset.code === e.code) el.classList.add('pressed'); }));
+addEventListener('keyup', e => document.querySelectorAll('#panel [data-code]').forEach(el => { if (el.dataset.code === e.code) el.classList.remove('pressed'); }));
+addEventListener('mousedown', e => document.querySelectorAll('#panel [data-mouse]').forEach(el => { if (+el.dataset.mouse === e.button) el.classList.add('pressed'); }));
+addEventListener('mouseup', e => document.querySelectorAll('#panel [data-mouse]').forEach(el => { if (+el.dataset.mouse === e.button) el.classList.remove('pressed'); }));
+addEventListener('blur', () => document.querySelectorAll('#panel .pressed').forEach(el => el.classList.remove('pressed')));
+</script>
+</body>
+</html>
