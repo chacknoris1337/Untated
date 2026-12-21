@@ -962,148 +962,101 @@ function updateParticles(dt) {
   particles = particles.filter(p => !p.dead);
 }
 
-// Стикмен: фаза ходьбы меняет положение рук и ног; заливка и обводка
-function drawStick(ctx, shooter, ph) {
-  const s = Math.sin(ph), bob = Math.abs(Math.cos(ph)) * 3;
-  const ink = '#2b2b2b';
-  const body = shooter ? '#e63946' : '#ff8c1a';
-  const hip = [64, 120 - bob], shoulder = [64, 80 - bob];
-  const legA = [64 + 22 * s, 176], legB = [64 - 22 * s, 176];
-  const armA = [64 - 20 * s, 108 - bob];
-  const armB = shooter ? [100, 96 - bob] : [64 + 20 * s, 106 - bob];
-  const limbs = [[hip, legA], [hip, legB], [shoulder, armA], [shoulder, armB]];
-  const strokeLimbs = (c, w) => {
-    ctx.strokeStyle = c; ctx.lineWidth = w;
-    for (const [a, b] of limbs) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
-  };
-  ctx.clearRect(0, 0, 128, 192);
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  strokeLimbs(ink, 14);
-  strokeLimbs(body, 8);
-  // корпус
-  ctx.beginPath();
-  ctx.moveTo(50, 62 - bob); ctx.quadraticCurveTo(64, 54 - bob, 78, 62 - bob);
-  ctx.lineTo(72, 122 - bob); ctx.lineTo(56, 122 - bob); ctx.closePath();
-  ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.stroke();
-  // голова
-  ctx.beginPath(); ctx.arc(64, 40 - bob, 20, 0, Math.PI * 2);
-  ctx.fillStyle = '#fff8ec'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.stroke();
-  // лицо: глаза, брови, рот
-  ctx.fillStyle = ink;
-  ctx.beginPath(); ctx.arc(57, 38 - bob, 2.6, 0, Math.PI * 2); ctx.arc(71, 38 - bob, 2.6, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = ink; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.moveTo(52, 31 - bob); ctx.lineTo(60, 34 - bob); ctx.moveTo(76, 31 - bob); ctx.lineTo(68, 34 - bob); ctx.stroke();
-  ctx.beginPath(); ctx.arc(64, 49 - bob, 5, 0.2, Math.PI - 0.2); ctx.stroke();
-  if (shooter) {
-    // шлем с козырьком
-    ctx.beginPath(); ctx.arc(64, 40 - bob, 22, Math.PI, 0); ctx.closePath();
-    ctx.fillStyle = '#4a4f57'; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 3.5; ctx.stroke();
-    ctx.fillRect(40, 38 - bob, 48, 5); ctx.strokeRect(40, 38 - bob, 48, 5);
-    // винтовка
-    ctx.strokeStyle = ink; ctx.lineWidth = 9;
-    ctx.beginPath(); ctx.moveTo(44, 94 - bob); ctx.lineTo(124, 86 - bob); ctx.stroke();
-    ctx.strokeStyle = '#6b7280'; ctx.lineWidth = 5; ctx.stroke();
-  } else {
-    // шапка
-    ctx.beginPath(); ctx.arc(64, 40 - bob, 21, Math.PI * 1.05, Math.PI * 1.95);
-    ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 3.5; ctx.stroke();
-  }
+// ================= Модели врагов из кубов =================
+// Фигуры собраны из кубиков; суставы — группы-шарниры, которые качаются в анимации.
+// Модель смотрит в сторону +Z, в игре её поворачивают по направлению движения.
+const INK = 0x2b2b2b, SKIN = 0xfff8ec;
+function box3(parent, w, h, d, color, x, y, z) {
+  const m = makeBox(x - w / 2, y - h / 2, z - d / 2, x + w / 2, y + h / 2, z + d / 2, color);
+  parent.add(m);
+  return m;
+}
+function joint(parent, x, y, z) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  parent.add(g);
+  return g;
+}
+// Конечность висит от шарнира вниз
+function limb(parent, x, y, z, w, h, d, color) {
+  const j = joint(parent, x, y, z);
+  box3(j, w, h, d, color, 0, -h / 2, 0);
+  return j;
 }
 
-// Черепаха: ходьба — ноги перебирают; jump — поджатые ноги
-function drawTurtle(ctx, ph, jump) {
-  const teal = '#2ec4b6', dark = '#17776f', light = '#7fe6dc', ink = '#2b2b2b';
-  const s = Math.sin(ph);
-  const lift = jump ? -8 : 0;
-  ctx.clearRect(0, 0, 160, 110);
-  ctx.lineWidth = 4; ctx.strokeStyle = ink; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  // ноги
-  const legs = jump ? [[44, 82], [60, 84], [100, 84], [116, 82]] :
-    [[40, 90 + s * 4], [62, 96 - s * 4], [100, 96 + s * 4], [122, 90 - s * 4]];
-  ctx.fillStyle = dark;
-  for (const [x, y] of legs) { ctx.beginPath(); ctx.ellipse(x, y, 9, 12, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-  // голова с глазом и улыбкой
-  const hx = 146, hy = 66 + lift + (jump ? -4 : 0);
-  ctx.fillStyle = teal; ctx.beginPath(); ctx.ellipse(hx, hy, 14, 12, 0.1, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(hx + 4, hy - 3, 4, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(hx + 5, hy - 3, 1.8, 0, Math.PI * 2); ctx.fill();
-  ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(hx + 2, hy + 4, 4, 0.2, Math.PI - 0.6); ctx.stroke();
-  // панцирь с бликом
-  ctx.fillStyle = teal; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.ellipse(74, 66 + lift, 60, 34, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = light; ctx.globalAlpha = 0.7;
-  ctx.beginPath(); ctx.ellipse(60, 52 + lift, 26, 9, -0.2, 0, Math.PI * 2); ctx.fill();
-  ctx.globalAlpha = 1;
-  // пластины-шестиугольники
-  ctx.strokeStyle = dark; ctx.lineWidth = 2.5;
-  const hex = (x, y, r) => {
-    ctx.beginPath();
-    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; ctx.lineTo(x + r * Math.cos(a), y + r * Math.sin(a)); }
-    ctx.closePath(); ctx.stroke();
-  };
-  for (const [x, y] of [[56, 66], [76, 58], [96, 66], [66, 84], [88, 84]]) hex(x, y + lift, 9);
-  // шип
-  ctx.fillStyle = '#ff5a5a'; ctx.strokeStyle = ink; ctx.lineWidth = 3;
-  const sp = 8 + lift;
-  ctx.beginPath(); ctx.moveTo(72, sp); ctx.lineTo(60, sp + 30); ctx.lineTo(84, sp + 30); ctx.closePath();
-  ctx.fill(); ctx.stroke();
-}
-
-// Бегун: жёлтый, наклонён вперёд, длинный шаг, красная повязка и линии скорости
-function drawBegun(ctx, ph) {
-  const ink = '#2b2b2b', body = '#ffd166', skin = '#fff8ec', band = '#e63946';
-  const s = Math.sin(ph), bob = Math.abs(Math.cos(ph)) * 4;
-  ctx.clearRect(0, 0, 128, 192);
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  const hip = [60, 120 - bob], sh = [74, 80 - bob];
-  const limbs = [[hip, [60 + 30 * s, 178]], [hip, [60 - 30 * s, 178]],
-                 [sh, [74 - 28 * s, 110 - bob]], [sh, [96 + 16 * s, 102 - bob]]];
-  for (const [w, c] of [[14, ink], [8, body]]) {
-    ctx.strokeStyle = c; ctx.lineWidth = w;
-    for (const [a, b] of limbs) { ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+function buildEnemyModel(type) {
+  const root = new THREE.Group();
+  const J = {};
+  if (type === 'chuvak' || type === 'strelok') {
+    const shooter = type === 'strelok';
+    const body = shooter ? 0xe63946 : 0xff8c1a;
+    J.legL = limb(root, -0.15, 0.8, 0, 0.26, 0.8, 0.26, 0x3a3a3a);
+    J.legR = limb(root, 0.15, 0.8, 0, 0.26, 0.8, 0.26, 0x3a3a3a);
+    box3(root, 0.5, 0.52, 0.3, body, 0, 1.06, 0);                 // торс
+    J.armL = limb(root, -0.36, 1.28, 0, 0.18, 0.56, 0.18, body);
+    J.armR = limb(root, 0.36, 1.28, 0, 0.18, 0.56, 0.18, body);
+    box3(root, 0.4, 0.38, 0.4, SKIN, 0, 1.51, 0);                 // голова
+    box3(root, 0.07, 0.07, 0.04, INK, -0.1, 1.54, 0.21);          // глаза
+    box3(root, 0.07, 0.07, 0.04, INK, 0.1, 1.54, 0.21);
+    if (shooter) {
+      box3(root, 0.46, 0.2, 0.46, 0x4a4f57, 0, 1.66, 0);          // шлем
+      box3(root, 0.44, 0.06, 0.14, 0x4a4f57, 0, 1.6, 0.27);       // козырёк
+      box3(root, 0.08, 0.08, 0.85, 0x3b3b3b, 0.12, 1.12, 0.55);   // винтовка: ствол
+      box3(root, 0.1, 0.16, 0.28, 0x6b4a2b, 0.12, 1.1, 0.04);     // приклад
+    } else {
+      box3(root, 0.42, 0.1, 0.42, body, 0, 1.7, 0);               // шапка
+    }
+  } else if (type === 'begun') {
+    const body = 0xffd166;
+    J.legL = limb(root, -0.13, 0.78, 0, 0.22, 0.78, 0.24, 0x3a3a3a);
+    J.legR = limb(root, 0.13, 0.78, 0, 0.22, 0.78, 0.24, 0x3a3a3a);
+    const torso = joint(root, 0, 0.78, 0);
+    torso.rotation.x = -0.25;                                     // наклон вперёд
+    J.torso = torso;
+    box3(torso, 0.44, 0.56, 0.28, body, 0, 0.28, 0);
+    J.armL = limb(torso, -0.3, 0.5, 0, 0.16, 0.5, 0.16, body);
+    J.armR = limb(torso, 0.3, 0.5, 0, 0.16, 0.5, 0.16, body);
+    box3(torso, 0.38, 0.38, 0.38, SKIN, 0, 0.62, 0.02);           // голова
+    box3(torso, 0.4, 0.07, 0.4, 0xe63946, 0, 0.76, 0.02);         // повязка
+    box3(torso, 0.07, 0.06, 0.04, INK, 0.08, 0.6, 0.21);          // глаза
+    box3(torso, 0.07, 0.06, 0.04, INK, -0.08, 0.6, 0.21);
+  } else if (type === 'gromila') {
+    const body = 0x8e5cd9, dark = 0x5b3a9e;
+    J.legL = limb(root, -0.24, 0.8, 0, 0.36, 0.8, 0.36, dark);
+    J.legR = limb(root, 0.24, 0.8, 0, 0.36, 0.8, 0.36, dark);
+    box3(root, 0.9, 0.9, 0.62, body, 0, 1.25, 0);                 // торс
+    box3(root, 0.92, 0.12, 0.64, dark, 0, 0.9, 0);                // пояс
+    J.armL = limb(root, -0.6, 1.5, 0, 0.36, 0.8, 0.36, body);
+    J.armR = limb(root, 0.6, 1.5, 0, 0.36, 0.8, 0.36, body);
+    box3(J.armL, 0.44, 0.44, 0.44, SKIN, 0, -0.84, 0);            // кулаки
+    box3(J.armR, 0.44, 0.44, 0.44, SKIN, 0, -0.84, 0);
+    box3(root, 0.5, 0.5, 0.5, SKIN, 0, 1.95, 0);                  // голова
+    box3(root, 0.1, 0.22, 0.1, INK, -0.2, 2.25, 0);               // рога
+    box3(root, 0.1, 0.22, 0.1, INK, 0.2, 2.25, 0);
+    box3(root, 0.08, 0.06, 0.04, INK, -0.11, 1.98, 0.27);         // глаза
+    box3(root, 0.08, 0.06, 0.04, INK, 0.11, 1.98, 0.27);
+  } else { // kliaksa: черепаха с шипом
+    const teal = 0x2ec4b6, dark = 0x17776f;
+    box3(root, 1.1, 0.34, 0.9, dark, 0, 0.5, 0);                  // брюхо
+    box3(root, 1.0, 0.3, 0.84, teal, 0, 0.8, 0);                  // панцирь
+    box3(root, 0.6, 0.12, 0.5, 0x7fe6dc, -0.1, 0.97, 0.05);       // блик
+    box3(root, 0.14, 0.4, 0.14, 0xff5a5a, 0, 1.15, -0.05);        // шип
+    J.legs = [[-0.38, 0.3], [0.38, 0.3], [-0.38, -0.3], [0.38, -0.3]]
+      .map(([x, z]) => limb(root, x, 0.5, z, 0.2, 0.5, 0.2, dark));
+    J.head = joint(root, 0, 0.72, 0.56);
+    box3(J.head, 0.42, 0.38, 0.42, teal, 0, 0, 0.1);
+    box3(J.head, 0.12, 0.12, 0.04, 0xffffff, 0.1, 0.06, 0.32);    // глаз
+    box3(J.head, 0.06, 0.06, 0.04, INK, 0.1, 0.06, 0.34);
+    box3(J.head, 0.2, 0.04, 0.03, INK, 0, -0.08, 0.33);           // улыбка
   }
-  ctx.beginPath();
-  ctx.moveTo(52, 64 - bob); ctx.lineTo(78, 60 - bob); ctx.lineTo(70, 122 - bob); ctx.lineTo(54, 122 - bob); ctx.closePath();
-  ctx.fillStyle = body; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.stroke();
-  const hx = 82, hy = 40 - bob;
-  ctx.beginPath(); ctx.arc(hx, hy, 19, 0, Math.PI * 2);
-  ctx.fillStyle = skin; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.stroke();
-  ctx.fillStyle = band; ctx.fillRect(hx - 20, hy - 9, 40, 7);
-  ctx.strokeStyle = ink; ctx.lineWidth = 3; ctx.strokeRect(hx - 20, hy - 9, 40, 7);
-  ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(hx + 6, hy + 4, 3, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = 'rgba(43,43,43,0.55)'; ctx.lineWidth = 3;
-  for (let i = 0; i < 3; i++) { const y = 92 + i * 22; ctx.beginPath(); ctx.moveTo(4, y); ctx.lineTo(22 + i * 4, y); ctx.stroke(); }
-}
-
-// Громила: большой, фиолетовый; windup — руки подняты для удара по земле
-function drawGromila(ctx, ph, windup) {
-  const ink = '#2b2b2b', body = '#8e5cd9', dark = '#5b3a9e', skin = '#f4d3b0';
-  const s = Math.sin(ph);
-  ctx.clearRect(0, 0, 128, 192);
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.fillStyle = dark; ctx.strokeStyle = ink; ctx.lineWidth = 4;
-  for (const x of [46 + s * 5, 82 - s * 5]) { ctx.beginPath(); ctx.ellipse(x, 172, 14, 18, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-  ctx.beginPath(); ctx.ellipse(64, 106, 38, 46, 0, 0, Math.PI * 2);
-  ctx.fillStyle = body; ctx.fill(); ctx.lineWidth = 5; ctx.stroke();
-  ctx.fillStyle = dark; ctx.fillRect(34, 128, 60, 8); ctx.lineWidth = 3; ctx.strokeRect(34, 128, 60, 8);
-  const shoulders = windup ? [[26, 82], [102, 82]] : [[24, 104 + s * 5], [104, 104 - s * 5]];
-  const hands = windup ? [[18, 14], [110, 14]] : [[14, 146 - s * 4], [114, 146 + s * 4]];
-  for (let i = 0; i < 2; i++) {
-    const [x0, y0] = shoulders[i], [x1, y1] = hands[i];
-    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
-    ctx.strokeStyle = ink; ctx.lineWidth = 22; ctx.stroke();
-    ctx.strokeStyle = body; ctx.lineWidth = 14; ctx.stroke();
-  }
-  for (const [x, y] of hands) {
-    ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2);
-    ctx.fillStyle = skin; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.stroke();
-  }
-  ctx.beginPath(); ctx.arc(64, 44, 22, 0, Math.PI * 2);
-  ctx.fillStyle = skin; ctx.fill(); ctx.strokeStyle = ink; ctx.lineWidth = 4; ctx.stroke();
-  ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(48, 34); ctx.lineTo(60, 40); ctx.moveTo(80, 34); ctx.lineTo(68, 40); ctx.stroke();
-  ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(56, 46, 3, 0, Math.PI * 2); ctx.arc(72, 46, 3, 0, Math.PI * 2); ctx.fill();
-  ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(64, 60, 8, 0.2, Math.PI - 0.2); ctx.stroke();
+  const mats = [];
+  root.traverse(o => {
+    if (o.isMesh && !o.userData.isOutline) {
+      mats.push(o.material);
+      o.material.userData.base = o.material.uniforms.uColor.value.getHex();
+    }
+  });
+  return { root, J, mats };
 }
 
 function canvasTex(w, h, draw) {
@@ -1113,45 +1066,35 @@ function canvasTex(w, h, draw) {
   return new THREE.CanvasTexture(cv);
 }
 
-// Кадры анимации: стикмены — 4 кадра ходьбы; черепаха — 2 кадра ходьбы + прыжок
-enemyFrames.chuvak = [0, 1, 2, 3].map(i => canvasTex(128, 192, c => drawStick(c, false, i * Math.PI / 2)));
-enemyFrames.strelok = [0, 1, 2, 3].map(i => canvasTex(128, 192, c => drawStick(c, true, i * Math.PI / 2)));
-enemyFrames.begun = [0, 1, 2, 3].map(i => canvasTex(128, 192, c => drawBegun(c, i * Math.PI / 2)));
-enemyFrames.gromila = [
-  canvasTex(128, 192, c => drawGromila(c, 0, false)),
-  canvasTex(128, 192, c => drawGromila(c, Math.PI, false)),
-  canvasTex(128, 192, c => drawGromila(c, 0, true)),
-];
-enemyFrames.kliaksa = [
-  canvasTex(160, 110, c => drawTurtle(c, 0, false)),
-  canvasTex(160, 110, c => drawTurtle(c, Math.PI, false)),
-  canvasTex(160, 110, c => drawTurtle(c, 0, true)),
-];
-
 function spawnEnemies() {
-  for (const en of enemies) scene.remove(en.sprite);
+  for (const en of enemies) scene.remove(en.root);
   enemies = [];
   for (const d of LEVEL.enemies || []) {
     const def = ENEMY_DEFS[d.type];
-    const frames = enemyFrames[d.type];
-    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: frames[0], transparent: true, alphaTest: 0.05 }));
-    sprite.scale.set(def.sw, def.sh, 1);
+    const model = buildEnemyModel(d.type);
+    model.root.position.set(d.x, d.y, d.z);
+    scene.add(model.root);
     enemies.push({
-      type: d.type, def, frames,
+      type: d.type, def, model, root: model.root, mats: model.mats, hot: false,
       pos: new V3(d.x, d.y, d.z), vel: new V3(),
-      w: def.w, h: def.h, sw: def.sw, sh: def.sh,
+      w: def.w, h: def.h, sh: def.sh,
       hp: def.hp, dir: 1, face: 1,
       patrol: d.patrol || [d.x, d.x],
       onGround: false, blocked: { x: false, z: false },
       cool: 0, jumpCd: 1 + Math.random(), shootCd: 1,
       rushT: 0, rushCd: 1 + Math.random(), slamT: 0, slamCd: 2,
       attacking: false, attackT: 0, flash: 0, squash: 0,
-      animT: Math.random() * 4, frameIdx: -1,
+      animT: Math.random() * 4,
       dead: false, deadT: 0, removed: false,
-      sprite,
     });
-    scene.add(sprite);
   }
+}
+
+// Подсветка попадания: все кубики модели краснеют
+function setHot(en, hot) {
+  if (en.hot === hot) return;
+  en.hot = hot;
+  for (const m of en.mats) m.uniforms.uColor.value.setHex(hot ? 0xff6b6b : m.userData.base);
 }
 
 function hasLOS(a, b) {
@@ -1189,10 +1132,10 @@ function updateEnemies(dt) {
     if (en.dead) {
       // анимация гибели: падает, вращается и гаснет
       en.deadT -= dt;
-      en.sprite.material.rotation += dt * 9;
-      en.sprite.material.opacity = Math.max(0, en.deadT / 0.5);
-      en.sprite.position.y -= dt * 1.5;
-      if (en.deadT <= 0) { scene.remove(en.sprite); en.removed = true; }
+      en.root.rotation.z += dt * 6;
+      en.root.scale.setScalar(Math.max(0.01, en.deadT / 0.5));
+      en.root.position.y -= dt * 1.5;
+      if (en.deadT <= 0) { scene.remove(en.root); en.removed = true; }
       continue;
     }
     en.cool -= dt; en.jumpCd -= dt; en.shootCd -= dt; en.rushCd -= dt; en.slamCd -= dt;
@@ -1313,23 +1256,40 @@ function updateEnemies(dt) {
       }
     }
 
-    // анимация: кадры ходьбы, прыжок, «дыхание» спрайта
+    // анимация модели: шаг, прыжок, замах, покачивание
     const moving = Math.abs(en.vel.x) > 0.1 && en.onGround;
-    if (moving) en.animT += dt * 7;
-    let idx;
-    if (en.type === 'kliaksa') idx = en.attacking || !en.onGround ? 2 : (moving ? Math.floor(en.animT) % 2 : 0);
-    else if (en.type === 'gromila') idx = en.slamT > 0 ? 2 : (moving ? Math.floor(en.animT) % 2 : 0);
-    else idx = moving ? Math.floor(en.animT) % 4 : 0;
-    if (idx !== en.frameIdx) {
-      en.frameIdx = idx;
-      en.sprite.material.map = en.frames[idx];
-      en.sprite.material.needsUpdate = true;
+    if (moving) en.animT += dt * (en.type === 'begun' && en.rushT > 0 ? 12 : 7);
+    const air = !en.onGround;
+    const sw = moving ? Math.sin(en.animT) : 0;
+    const J = en.model.J;
+    if (en.type === 'kliaksa') {
+      J.legs.forEach((l, i) => { l.rotation.x = air || en.attacking ? -0.8 : (moving ? Math.sin(en.animT + (i % 2) * Math.PI) * 0.7 : 0); });
+      J.head.rotation.x = en.attacking ? -0.4 : 0;
+    } else {
+      J.legL.rotation.x = air ? -0.5 : sw * 0.6;
+      J.legR.rotation.x = air ? -0.5 : -sw * 0.6;
+      if (en.type === 'gromila') {
+        const windup = en.slamT > 0;
+        J.armL.rotation.x = windup ? -2.8 : -sw * 0.5;
+        J.armR.rotation.x = windup ? -2.8 : sw * 0.5;
+      } else if (en.type === 'strelok') {
+        J.armL.rotation.x = -1.25;   // винтовка у плеча
+        J.armR.rotation.x = -1.25;
+      } else if (en.type === 'begun') {
+        const rush = en.rushT > 0;
+        J.armL.rotation.x = rush ? -0.9 : -sw * 0.7;
+        J.armR.rotation.x = rush ? -0.9 : sw * 0.7;
+      } else {
+        J.armL.rotation.x = -sw * 0.7;
+        J.armR.rotation.x = sw * 0.7;
+      }
     }
-    const breathe = en.type === 'kliaksa' ? 0 : Math.sin(performance.now() / 400 + en.animT) * 0.03;
+    const bob = moving ? Math.abs(sw) * 0.06 : Math.sin(performance.now() / 400 + en.animT) * 0.02;
     const sq = en.squash > 0 ? Math.sin(en.squash * 30) * 0.12 : 0;
-    en.sprite.position.set(en.pos.x, en.pos.y + en.sh / 2 + breathe, en.pos.z);
-    en.sprite.scale.set(en.sw * (en.face >= 0 ? 1 : -1) * (1 + sq), en.sh * (1 - sq), 1);
-    en.sprite.material.color.set(en.flash > 0 ? 0xff7777 : 0xffffff);
+    en.root.position.set(en.pos.x, en.pos.y + bob, en.pos.z);
+    en.root.rotation.y = en.face >= 0 ? Math.PI / 2 : -Math.PI / 2;
+    en.root.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+    setHot(en, en.flash > 0);
   }
   enemies = enemies.filter(e => !e.removed);
 }
@@ -1387,8 +1347,7 @@ function punch() {
 function spawnPickups() {
   pickups = [];
   for (const p of LEVEL.pickups || []) {
-    const sp = new THREE.Sprite(pickMat[p.tool]);
-    sp.scale.set(0.9, 0.9, 1);
+    const sp = pickupModel(p.tool);
     sp.position.set(p.x, p.y + 0.7, p.z);
     sp.userData.baseY = p.y + 0.7;
     worldGroup.add(sp);
@@ -1412,88 +1371,60 @@ function checkPickups() {
 }
 
 // ================= Инструменты игрока: 2D-спрайты =================
-function rr(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+// Инструменты из кубов: модели для руки и для предметов на уровне
+function fistModel() {
+  const g = new THREE.Group();
+  box3(g, 0.2, 0.2, 0.24, 0xf4f4f4, 0, 0, -0.12);                 // кулак
+  box3(g, 0.22, 0.05, 0.06, 0x8c8c8c, 0, 0.1, -0.22);             // костяшки
+  box3(g, 0.14, 0.14, 0.2, 0x8c8c8c, 0, 0, 0.1);                  // рукав
+  return g;
+}
+function blockerModel() {
+  const g = new THREE.Group();
+  box3(g, 0.26, 0.26, 0.26, 0x2d6cdf, 0, 0, -0.18);               // блок
+  box3(g, 0.3, 0.06, 0.3, 0xcfcfcf, 0, 0.16, -0.18);              // крышка
+  box3(g, 0.12, 0.12, 0.14, 0x8c8c8c, 0, 0, 0.02);                // ручка
+  return g;
+}
+function removerModel() {
+  const g = new THREE.Group();
+  box3(g, 0.26, 0.26, 0.26, 0xe0572b, 0, 0, -0.18);               // куб
+  box3(g, 0.2, 0.05, 0.04, 0x2b2b2b, 0, 0, -0.33);                // полоса «−»
+  box3(g, 0.12, 0.12, 0.14, 0x8c8c8c, 0, 0, 0.02);                // ручка
+  return g;
+}
+// Предметы на уровне (крутятся, центр в нуле)
+function pickupModel(tool) {
+  const g = new THREE.Group();
+  if (tool === 0) {
+    box3(g, 0.4, 0.4, 0.4, 0xf4f4f4, 0, 0, 0);
+    box3(g, 0.44, 0.08, 0.12, 0x8c8c8c, 0, 0.22, 0.12);
+  } else if (tool === 1) {
+    box3(g, 0.42, 0.42, 0.42, 0x2d6cdf, 0, 0, 0);
+    box3(g, 0.48, 0.08, 0.48, 0xcfcfcf, 0, 0.25, 0);
+  } else {
+    box3(g, 0.42, 0.42, 0.42, 0xe0572b, 0, 0, 0);
+    box3(g, 0.3, 0.07, 0.07, 0x2b2b2b, 0, 0, 0.23);
+  }
+  return g;
 }
 
-function drawFist(ctx) {
-  const ink = '#2b2b2b';
-  ctx.clearRect(0, 0, 96, 96);
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = ink; ctx.lineWidth = 4;
-  ctx.fillStyle = '#8a8f98';
-  rr(ctx, 18, 66, 60, 24, 6); ctx.fill(); ctx.stroke();        // рукав
-  ctx.fillStyle = '#f6dcc0';
-  rr(ctx, 6, 38, 22, 30, 9); ctx.fill(); ctx.stroke();         // большой палец
-  rr(ctx, 16, 14, 64, 58, 18); ctx.fill(); ctx.stroke();       // кулак
-  ctx.lineWidth = 3;
-  for (const y of [30, 46]) { ctx.beginPath(); ctx.moveTo(30, y); ctx.lineTo(72, y); ctx.stroke(); }
-}
-
-function drawBlocker(ctx) {
-  const ink = '#2b2b2b';
-  ctx.clearRect(0, 0, 96, 96);
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = ink; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(48, 34); ctx.lineTo(48, 14); ctx.stroke();      // антенна
-  ctx.fillStyle = '#ffd54a'; ctx.beginPath(); ctx.arc(48, 12, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#2d6cdf'; rr(ctx, 12, 34, 72, 44, 10); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#6f9cf0'; rr(ctx, 18, 40, 60, 10, 4); ctx.fill();
-  ctx.fillStyle = '#9ecbff'; ctx.beginPath(); ctx.arc(60, 64, 12, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(60, 64, 5, 0, Math.PI * 2); ctx.fill();
-  ctx.lineWidth = 3;
-  for (const y of [60, 68, 76]) { ctx.beginPath(); ctx.moveTo(22, y); ctx.lineTo(40, y); ctx.stroke(); }
-}
-
-function drawRemover(ctx) {
-  const ink = '#2b2b2b';
-  ctx.clearRect(0, 0, 96, 96);
-  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  ctx.strokeStyle = ink; ctx.lineWidth = 4;
-  ctx.fillStyle = '#7a2e14'; rr(ctx, 30, 62, 16, 22, 6); ctx.fill(); ctx.stroke();   // рукоятка
-  ctx.fillStyle = '#333333'; rr(ctx, 62, 46, 26, 16, 5); ctx.fill(); ctx.stroke();   // сопло
-  ctx.fillStyle = '#e0572b'; rr(ctx, 12, 30, 62, 38, 10); ctx.fill(); ctx.stroke();  // корпус
-  ctx.fillStyle = '#ffe27a'; ctx.beginPath(); ctx.arc(26, 44, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.lineWidth = 3;
-  for (const x of [40, 52]) { ctx.beginPath(); ctx.moveTo(x, 38); ctx.lineTo(x, 62); ctx.stroke(); }
-}
-
-const toolTex = [canvasTex(96, 96, drawFist), canvasTex(96, 96, drawBlocker), canvasTex(96, 96, drawRemover)];
-const heldMat = i => new THREE.SpriteMaterial({ map: toolTex[i], transparent: true, alphaTest: 0.1, depthTest: false, depthWrite: false });
-const pickMat = [0, 1, 2].map(i => new THREE.SpriteMaterial({ map: toolTex[i], transparent: true, alphaTest: 0.1 }));
-
-// Спрайты в руках: висят на камере, поверх мира
 const held = [new THREE.Group(), new THREE.Group(), new THREE.Group()];
 held.forEach(g => camera.add(g));
 
-const fistR = new THREE.Sprite(heldMat(0));
-fistR.scale.set(0.42, 0.42, 1);
+const fistR = fistModel();
 fistR.position.set(0.3, -0.3, -0.5);
-fistR.renderOrder = 10;
-const fistL = new THREE.Sprite(heldMat(0));
-fistL.scale.set(-0.42, 0.42, 1);
+const fistL = fistModel();
 fistL.position.set(-0.3, -0.3, -0.5);
-fistL.renderOrder = 10;
 held[0].add(fistR, fistL);
 
-const blockerSpr = new THREE.Sprite(heldMat(1));
-blockerSpr.scale.set(0.5, 0.5, 1);
-blockerSpr.position.set(0.3, -0.28, -0.5);
-blockerSpr.renderOrder = 10;
-held[1].add(blockerSpr);
+const blockerObj = blockerModel();
+blockerObj.position.set(0.3, -0.28, -0.5);
+held[1].add(blockerObj);
 
-const removerSpr = new THREE.Sprite(heldMat(2));
-removerSpr.scale.set(0.5, 0.5, 1);
-removerSpr.position.set(0.3, -0.28, -0.5);
-removerSpr.renderOrder = 10;
-held[2].add(removerSpr);
-
+const removerObj = removerModel();
+removerObj.position.set(0.3, -0.28, -0.5);
+held[2].add(removerObj);
 const ghost = new THREE.Mesh(
   new THREE.BoxGeometry(1, 1, 1),
   new THREE.MeshBasicMaterial({ color: 0x33ff66, transparent: true, opacity: 0.35, depthWrite: false })
@@ -1663,12 +1594,11 @@ function updateHeld(dt) {
   const idle = Math.sin(performance.now() / 500) * 0.01;
   // удар: кулак уходит вперёд и поворачивается
   fistR.position.set(0.3 - k * 0.05, -0.3 + rise + sway + k * 0.05, -0.5 - k * 0.3);
-  fistR.material.rotation = -k * 0.4;
-  const sc = 0.42 + k * 0.08;
-  fistR.scale.set(sc, sc, 1);
+  fistR.rotation.x = -k * 0.4;
+  fistR.scale.setScalar(1 + k * 0.1);
   fistL.position.y = -0.3 + rise - sway + idle;
-  blockerSpr.position.y = -0.28 + rise + sway + idle;
-  removerSpr.position.y = -0.28 + rise + sway + idle;
+  blockerObj.position.y = -0.28 + rise + sway + idle;
+  removerObj.position.y = -0.28 + rise + sway + idle;
 }
 
 // Новые блоки «всплывают», пружиня
