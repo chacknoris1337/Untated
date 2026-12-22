@@ -8,6 +8,15 @@
   <script src="game.js" defer></script>
 </head>
 <body>
+  <!-- Живой фон сцены: закат над морем, облака и волны -->
+  <div class="scene" aria-hidden="true">
+    <div class="scene-sun"></div>
+    <div class="cloud cloud-1"></div>
+    <div class="cloud cloud-2"></div>
+    <div class="cloud cloud-3"></div>
+    <div class="scene-waves"></div>
+  </div>
+
   <header class="topbar">
     <div class="brand">
       <span class="brand-icon" aria-hidden="true">⚓</span>
@@ -21,6 +30,7 @@
         <input type="checkbox" id="soundToggle" checked>
         Звук выстрелов
       </label>
+      <button type="button" id="fullscreenBtn" class="btn btn-ghost">⛶ Во весь экран</button>
       <button type="button" id="newGameBtn" class="btn btn-ghost">↺ Новая игра</button>
     </div>
   </header>
@@ -123,6 +133,17 @@
   </main>
 
   <footer class="footer">Морской бой на чистом JavaScript · без сборщиков и внешних библиотек</footer>
+
+  <!-- Подсказка для телефона в вертикальной ориентации -->
+  <div id="rotateOverlay" class="rotate-overlay">
+    <div class="rotate-card">
+      <div class="phone-icon" aria-hidden="true"></div>
+      <h2>Поверните телефон</h2>
+      <p>Морской бой устроен как игра для горизонтального экрана: поле, журнал, планшет и инвентарь должны быть на месте одновременно.</p>
+      <button type="button" id="rotatePlayBtn" class="btn btn-primary">📱 Играть горизонтально</button>
+      <button type="button" id="rotateDismissBtn" class="btn btn-ghost">Играть так</button>
+    </div>
+  </div>
 
   <!-- Финал игры -->
   <div id="resultModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="resultTitle">

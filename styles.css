@@ -806,3 +806,301 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .live-dot, .cell.targeted, .log-list li { animation: none; }
 }
+
+/* ============================================================
+   Игровая сцена: море, закат, дерево и латунь вместо «сайта»
+   ============================================================ */
+.scene { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.scene-sun {
+  position: absolute;
+  width: 460px; height: 460px;
+  right: 6%; top: -170px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 196, 96, 0.5) 0%, rgba(255, 122, 61, 0.22) 38%, transparent 68%);
+}
+.cloud {
+  position: absolute;
+  width: 190px; height: 42px;
+  border-radius: 999px;
+  background: rgba(207, 228, 246, 0.2);
+  filter: blur(1px);
+}
+.cloud::before, .cloud::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  background: inherit;
+}
+.cloud::before { width: 74px; height: 74px; left: 26px; top: -34px; }
+.cloud::after { width: 54px; height: 54px; right: 28px; top: -22px; }
+.cloud-1 { left: 4%; top: 9%; animation: drift 26s ease-in-out infinite alternate; }
+.cloud-2 { left: 38%; top: 4%; transform: scale(0.7); opacity: 0.7; animation: drift 34s ease-in-out infinite alternate-reverse; }
+.cloud-3 { right: 16%; top: 16%; transform: scale(1.25); opacity: 0.55; animation: drift 30s ease-in-out infinite alternate; }
+@keyframes drift { from { translate: -24px 0; } to { translate: 34px 0; } }
+
+.scene-waves {
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 130px;
+  background-image:
+    radial-gradient(circle at 50% 0, transparent 56px, rgba(96, 188, 232, 0.12) 57px 59px, transparent 60px),
+    radial-gradient(circle at 50% 0, transparent 34px, rgba(140, 210, 250, 0.1) 35px 36px, transparent 37px);
+  background-size: 118px 58px, 74px 38px;
+  animation: waveSlide 8s linear infinite;
+  opacity: 0.85;
+}
+@keyframes waveSlide { to { background-position: 118px 0, -74px 0; } }
+
+.footer { display: none; }
+
+/* Латунная табличка вместо шапки сайта */
+.topbar {
+  background: linear-gradient(180deg, rgba(88, 66, 28, 0.92), rgba(43, 31, 12, 0.94));
+  border-bottom: 2px solid #a07e35;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 220, 150, 0.35);
+}
+.brand-icon {
+  background: radial-gradient(circle at 35% 30%, #8a6a30, #3a2a10 72%);
+  border-color: #c9a44f;
+}
+.brand h1 {
+  font-family: Impact, "Arial Black", "Segoe UI", sans-serif;
+  font-weight: 400;
+  color: #ffd97a;
+  text-shadow: 0 2px 0 #6b4d12, 0 4px 14px rgba(0, 0, 0, 0.6);
+}
+.brand p { color: #d8bd85; }
+
+/* Журнал — капитанский судовой журнал на тёмном дереве */
+.log-panel {
+  background:
+    radial-gradient(300px 200px at 20% 0%, rgba(255, 200, 120, 0.1), transparent 70%),
+    linear-gradient(160deg, #33240f, #1d1206 60%, #140b03);
+  border-color: #7a5a33;
+}
+.log-panel .side-head { border-bottom-color: rgba(255, 210, 140, 0.22); }
+.log-panel .side-head h2 { color: #ffdd9e; font-family: Georgia, "Times New Roman", serif; }
+.log-list li {
+  background: rgba(255, 240, 200, 0.07);
+  border-color: rgba(210, 170, 100, 0.25);
+  color: #f0dcb2;
+}
+.log-list li.miss { color: #c8ab7d; }
+.rules { color: #c9a877; border-top-color: rgba(255, 210, 140, 0.2); }
+.rules summary { color: #ffdd9e; }
+
+/* Инвентарь — деревянный настил с карточками кораблей */
+.inventory {
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.22) 0 2px, transparent 2px 124px),
+    repeating-linear-gradient(180deg, #6d4b28, #54371d 48%, #3e2812);
+  border-color: #97743f;
+}
+.inventory-side h2 { color: #ffdd9e; font-family: Georgia, "Times New Roman", serif; text-shadow: 0 2px 4px rgba(0, 0, 0, 0.6); }
+.inventory-side p { color: #d3af7d; }
+.ship-chip {
+  background: linear-gradient(180deg, #2e2114, #1b1207);
+  border-color: #8a6538;
+}
+.ship-chip:hover:not(:disabled) { border-color: #ffd97a; }
+.ship-chip.selected { border-color: var(--amber); background: linear-gradient(180deg, #453613, #2a2007); }
+
+/* Планшет — латунные винты по углам */
+.tablet { position: relative; }
+.tablet::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: 20px;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at center, #e8cd8a 0 3px, #6d5626 4px 6px, transparent 7px),
+    radial-gradient(circle at center, #e8cd8a 0 3px, #6d5626 4px 6px, transparent 7px),
+    radial-gradient(circle at center, #e8cd8a 0 3px, #6d5626 4px 6px, transparent 7px),
+    radial-gradient(circle at center, #e8cd8a 0 3px, #6d5626 4px 6px, transparent 7px);
+  background-size: 14px 14px;
+  background-position: 0 0, 100% 0, 0 100%, 100% 100%;
+  background-repeat: no-repeat;
+  opacity: 0.9;
+}
+
+/* Море игрока: бегущие волны и радарный луч */
+.sea-frame { overflow: hidden; }
+.sea-frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 50% 0, transparent 52px, rgba(120, 205, 250, 0.1) 53px 55px, transparent 56px),
+    radial-gradient(circle at 50% 0, transparent 30px, rgba(160, 220, 255, 0.08) 31px 32px, transparent 33px);
+  background-size: 104px 52px, 66px 34px;
+  animation: waveSlide 7s linear infinite;
+}
+.sea-frame::after {
+  content: "";
+  position: absolute;
+  width: 160%; height: 160%;
+  left: -30%; top: -30%;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(from 0deg, transparent 0deg 298deg, rgba(90, 255, 190, 0.05) 338deg, rgba(90, 255, 190, 0.13) 360deg);
+  animation: sweepSpin 9s linear infinite;
+}
+.board { position: relative; z-index: 1; }
+@keyframes sweepSpin { to { transform: rotate(360deg); } }
+
+/* Носы и кормы кораблей — заострённые, как настоящие корпуса */
+.hull-h.seg-start { clip-path: polygon(24% 0, 100% 0, 100% 100%, 24% 100%, 0 50%); }
+.hull-v.seg-start { clip-path: polygon(0 24%, 50% 0, 100% 24%, 100% 100%, 0 100%); }
+.hull-h.seg-single { clip-path: polygon(20% 0, 80% 0, 100% 50%, 80% 100%, 20% 100%, 0 50%); }
+.hull-h.seg-end { clip-path: polygon(0 0, 86% 0, 100% 20%, 100% 80%, 86% 100%, 0 100%); }
+.hull-v.seg-end { clip-path: polygon(0 0, 100% 0, 100% 80%, 80% 100%, 20% 100%, 0 80%); }
+
+/* Объёмные игровые кнопки */
+.btn { border-radius: 12px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -3px 0 rgba(0, 0, 0, 0.3), 0 5px 0 rgba(0, 0, 0, 0.35), 0 8px 14px rgba(0, 0, 0, 0.35); }
+.btn:active:not(:disabled) { transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 -1px 0 rgba(0, 0, 0, 0.3), 0 2px 0 rgba(0, 0, 0, 0.35); }
+
+/* ---------- Экран «поверните телефон» ---------- */
+.rotate-overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background:
+    radial-gradient(500px 300px at 50% 30%, rgba(47, 111, 168, 0.35), transparent 70%),
+    rgba(3, 10, 20, 0.94);
+}
+.rotate-card {
+  max-width: 380px;
+  width: 100%;
+  text-align: center;
+  background: linear-gradient(180deg, #1a3a5c, #0c2038);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 26px 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
+}
+.rotate-card h2 { margin: 4px 0 0; font-size: 24px; }
+.rotate-card p { margin: 0; color: var(--text-dim); line-height: 1.5; font-size: 14px; }
+.phone-icon {
+  width: 40px; height: 70px;
+  margin: 0 auto;
+  border: 3px solid var(--cyan);
+  border-radius: 10px;
+  position: relative;
+  box-shadow: 0 0 18px rgba(57, 194, 215, 0.45), inset 0 0 12px rgba(57, 194, 215, 0.25);
+  animation: rotatePhone 2.2s ease-in-out infinite;
+}
+.phone-icon::after {
+  content: "";
+  position: absolute;
+  left: 50%; bottom: 5px;
+  width: 7px; height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--cyan);
+}
+@keyframes rotatePhone {
+  0%, 18% { transform: rotate(0deg); }
+  55%, 82% { transform: rotate(90deg); }
+  100% { transform: rotate(90deg); }
+}
+@media (orientation: portrait) and (max-width: 900px) {
+  .rotate-overlay { display: flex; }
+}
+
+/* ============================================================
+   Телефон горизонтально: весь игровой экран без прокрутки
+   ============================================================ */
+@media (orientation: landscape) and (max-height: 580px) {
+  html, body { height: 100dvh; }
+  body { overflow: hidden; }
+  .scene-waves { height: 64px; opacity: 0.55; }
+  .cloud-3 { display: none; }
+
+  .topbar { flex-wrap: nowrap; padding: 4px 12px; min-height: 39px; gap: 8px; }
+  .brand { gap: 8px; }
+  .brand-icon { width: 31px; height: 31px; font-size: 17px; border-radius: 9px; }
+  .brand h1 { font-size: 16px; }
+  .brand p { display: none; }
+  .topbar-actions { flex-wrap: nowrap; gap: 7px; }
+  .sound-toggle { font-size: 0; gap: 0; }
+  .sound-toggle input { width: 19px; height: 19px; }
+  .topbar .btn { padding: 5px 9px; font-size: 12px; }
+
+  .layout {
+    height: calc(100dvh - 39px);
+    min-height: 0;
+    padding: 7px 8px;
+    gap: 8px;
+    grid-template-columns: 192px minmax(0, 1fr) 250px;
+  }
+  .panel { padding: 9px 11px; border-radius: 13px; }
+  .side-head { padding-bottom: 6px; margin-bottom: 7px; }
+  .side-head h2 { font-size: 12px; }
+  .side-icon { font-size: 14px; }
+  .log-list { font-size: 11.5px; gap: 4px; }
+  .log-list li { padding: 5px 8px 5px 25px; }
+  .log-list li::before { left: 7px; font-size: 11px; }
+  .rules { display: none; }
+
+  .stage { gap: 6px; }
+  .stage-head { flex-wrap: nowrap; padding: 5px 10px; gap: 8px; }
+  .turn-badge { font-size: 10px; padding: 4px 8px; }
+  .status-text { font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hint-text { display: none; }
+  .board-card { padding: 7px 10px; }
+  .board-head { display: none; }
+  .sea-frame { padding: 6px; }
+  .board { width: min(100%, calc(100dvh - 188px)); gap: 2px; }
+  .coord-head { min-height: 15px; font-size: 10px; }
+  .cell { border-radius: 4px; }
+  .hull { inset: 2px; }
+  .mark { font-size: 15px; }
+
+  .tablet { padding: 8px 10px; border-radius: 20px; }
+  .tablet-top { display: none; }
+  .tablet-screen { padding: 8px; }
+  .screen-label { flex-wrap: nowrap; font-size: 10.5px; margin-bottom: 5px; }
+  .screen-label span:last-child { display: none; }
+  .enemy-board { width: min(100%, calc(100dvh - 196px)); }
+  .battle-controls { margin-top: 7px; }
+  .fire-row { flex-wrap: nowrap; gap: 6px; }
+  .fire-row label { display: none; }
+  #coordInput { width: 64px; font-size: 15px; padding: 5px 4px 5px 8px; }
+  #fireBtn { flex: 1; padding: 6px 8px; font-size: 13px; }
+  .target-text { margin: 5px 0 0; font-size: 12px; }
+  .battle-controls .small-note { display: none; }
+  .tablet-decor { display: none; }
+
+  .inventory { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 7px 12px; }
+  .inventory-side { display: none; }
+  .ship-palette { gap: 6px; padding: 2px; }
+  .ship-chip { min-width: 94px; padding: 6px 8px; gap: 3px; border-radius: 9px; }
+  .ship-block { width: 12px; height: 12px; }
+  .ship-name { font-size: 10.5px; }
+  .ship-state { font-size: 9.5px; }
+  .ship-hp { height: 4px; }
+  .placement-controls { max-width: 240px; gap: 4px; }
+  .button-row { gap: 5px; }
+  .placement-controls .btn { padding: 5px 8px; font-size: 11px; }
+  .placement-controls .small-note { display: none; }
+}
+
+@media (orientation: landscape) and (max-height: 580px) and (max-width: 760px) {
+  .layout { grid-template-columns: 150px minmax(0, 1fr) 208px; }
+  .log-list { font-size: 10.5px; }
+  .enemy-board { width: min(100%, calc(100dvh - 196px)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .scene-waves, .sea-frame::before, .sea-frame::after, .cloud, .phone-icon { animation: none; }
+}

@@ -306,6 +306,10 @@ function initGame() {
     fireBtn: document.getElementById('fireBtn'),
     targetText: document.getElementById('targetText'),
     newGameBtn: document.getElementById('newGameBtn'),
+    fullscreenBtn: document.getElementById('fullscreenBtn'),
+    rotateOverlay: document.getElementById('rotateOverlay'),
+    rotatePlayBtn: document.getElementById('rotatePlayBtn'),
+    rotateDismissBtn: document.getElementById('rotateDismissBtn'),
     logList: document.getElementById('logList'),
     playerStats: document.getElementById('playerStats'),
     enemyStats: document.getElementById('enemyStats'),
@@ -896,6 +900,24 @@ function initGame() {
 
   els.newGameBtn.addEventListener('click', newGame);
   els.modalRestartBtn.addEventListener('click', newGame);
+
+  // Полный экран + горизонтальная ориентация на телефоне
+  async function goFullscreenLandscape() {
+    try {
+      if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
+      if (screen.orientation && screen.orientation.lock) {
+        try { await screen.orientation.lock('landscape'); } catch (e) { /* не все браузеры разрешают */ }
+      }
+    } catch (e) { /* полноэкранный режим недоступен — играем как есть */ }
+  }
+  if (els.fullscreenBtn) els.fullscreenBtn.addEventListener('click', goFullscreenLandscape);
+  if (els.rotatePlayBtn) els.rotatePlayBtn.addEventListener('click', async () => {
+    await goFullscreenLandscape();
+    if (els.rotateOverlay) els.rotateOverlay.classList.add('hidden');
+  });
+  if (els.rotateDismissBtn) els.rotateDismissBtn.addEventListener('click', () => {
+    if (els.rotateOverlay) els.rotateOverlay.classList.add('hidden');
+  });
 
   newGame();
 }
