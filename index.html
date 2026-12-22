@@ -26,59 +26,12 @@
   </header>
 
   <main class="layout">
-    <section class="panel status-panel" aria-live="polite">
-      <div class="status-row">
-        <span id="turnBadge" class="turn-badge" data-turn="placement">Расстановка кораблей</span>
-        <p id="statusText" class="status-text">Расставь свои корабли.</p>
-      </div>
-      <p id="hintText" class="hint-text"></p>
-
-      <!-- Управление расстановкой -->
-      <div id="placementControls">
-        <div id="shipPalette" class="ship-palette" role="group" aria-label="Корабли к расстановке"></div>
-        <div class="button-row">
-          <button type="button" id="rotateBtn" class="btn">↻ Поставить вертикально <kbd>R</kbd></button>
-          <button type="button" id="randomBtn" class="btn">🎲 Случайно</button>
-          <button type="button" id="undoBtn" class="btn">↩ Отменить</button>
-          <button type="button" id="resetBtn" class="btn">✕ Сбросить поле</button>
-          <button type="button" id="readyBtn" class="btn btn-primary" disabled>✓ Готов к бою!</button>
-        </div>
-        <p class="small-note">Корабли нельзя ставить вплотную друг к другу — даже углами. Клик по поставленному кораблю убирает его с поля.</p>
-      </div>
-
-      <!-- Управление стрельбой по координатам -->
-      <div id="battleControls" class="hidden">
-        <form id="fireForm" class="fire-row" onsubmit="return false;">
-          <label for="coordInput">Координата выстрела:</label>
-          <input id="coordInput" type="text" inputmode="text" autocomplete="off" maxlength="4"
-                 placeholder="В3" aria-describedby="targetText">
-          <button type="submit" id="fireBtn" class="btn btn-danger" disabled>💥 Огонь!</button>
-        </form>
-        <p id="targetText" class="target-text">Цель: не выбрана</p>
-        <p class="small-note">Можно кликнуть по клетке поля противника — координата подставится сама. Попадание даёт ещё один выстрел.</p>
-      </div>
-    </section>
-
-    <section class="boards" aria-label="Поля боя">
-      <article class="board-card">
-        <header class="board-head">
-          <h2>🚢 Твой флот</h2>
-          <p id="playerStats">Попадания по тебе: 0/17</p>
-        </header>
-        <div id="playerBoard" class="board" aria-label="Твоё поле"></div>
-      </article>
-
-      <article class="board-card">
-        <header class="board-head">
-          <h2>🎯 Флот противника</h2>
-          <p id="enemyStats">Твои попадания: 0/17</p>
-        </header>
-        <div id="enemyBoard" class="board" aria-label="Поле противника"></div>
-      </article>
-    </section>
-
-    <section class="panel log-panel">
-      <h2>Журнал боя</h2>
+    <!-- СЛЕВА: журнал событий -->
+    <aside class="panel log-panel" aria-label="Журнал событий">
+      <header class="side-head">
+        <h2><span class="side-icon">📜</span> Журнал событий</h2>
+        <span class="live-dot" title="Журнал обновляется в реальном времени"></span>
+      </header>
       <ul id="logList" class="log-list"></ul>
       <details class="rules">
         <summary>Правила коротко</summary>
@@ -86,11 +39,86 @@
           <li>Поле каждого игрока — 8×8, координаты: буквы А–З и цифры 1–8.</li>
           <li>Флот: один корабль на 4 клетки, два на 3, два на 2 и три по одной клетке.</li>
           <li>Корабли располагаются горизонтально или вертикально и не касаются друг друга, даже углами.</li>
-          <li>Стреляйте по очереди по координатам. Промах передаёт ход, попадание — ещё выстрел.</li>
+          <li>Стреляйте по планшету справа по координатам. Промах передаёт ход, попадание — ещё выстрел.</li>
           <li>Когда корабль потоплен, клетки вокруг него открываются автоматически.</li>
           <li>Побеждает тот, кто первым потопит все 8 кораблей противника.</li>
         </ul>
       </details>
+    </aside>
+
+    <!-- ЦЕНТР: поле игрока -->
+    <section class="stage" aria-label="Поле игрока">
+      <div class="stage-head" aria-live="polite">
+        <span id="turnBadge" class="turn-badge" data-turn="placement">Расстановка кораблей</span>
+        <div class="stage-status">
+          <p id="statusText" class="status-text">Расставь свои корабли.</p>
+          <p id="hintText" class="hint-text"></p>
+        </div>
+      </div>
+
+      <article class="board-card player-card">
+        <header class="board-head">
+          <h2>🚢 Твоё поле</h2>
+          <p id="playerStats">Попадания по тебе: 0/17</p>
+        </header>
+        <div class="sea-frame">
+          <div id="playerBoard" class="board player-board" aria-label="Твоё поле"></div>
+        </div>
+      </article>
+    </section>
+
+    <!-- СПРАВА: планшет с морем противника -->
+    <aside class="tablet" aria-label="Планшет с морем противника">
+      <div class="tablet-top">
+        <span class="tablet-cam" aria-hidden="true"></span>
+        <span class="tablet-title">Тактический планшет</span>
+        <span class="tablet-battery" aria-hidden="true"><i></i><i></i><i></i></span>
+      </div>
+      <div class="tablet-screen">
+        <div class="screen-label">
+          <span>🎯 Сектор противника</span>
+          <span id="enemyStats">Твои попадания: 0/17</span>
+        </div>
+        <div id="enemyBoard" class="board enemy-board" aria-label="Поле противника"></div>
+        <div id="tabletLocked" class="tablet-locked">
+          <span class="lock-icon" aria-hidden="true">🔒</span>
+          <strong>Планшет заблокирован</strong>
+          <span>Сначала расставь корабли из инвентаря внизу и нажми «Готов к бою!»</span>
+        </div>
+      </div>
+
+      <div id="battleControls" class="battle-controls hidden">
+        <form id="fireForm" class="fire-row" onsubmit="return false;">
+          <label for="coordInput">Координата:</label>
+          <input id="coordInput" type="text" inputmode="text" autocomplete="off" maxlength="4"
+                 placeholder="В3" aria-describedby="targetText">
+          <button type="submit" id="fireBtn" class="btn btn-danger" disabled>💥 Огонь!</button>
+        </form>
+        <p id="targetText" class="target-text">Цель: не выбрана</p>
+        <p class="small-note">Кликните по клетке на экране планшета — координата подставится сама. Попадание даёт ещё один выстрел.</p>
+      </div>
+      <div class="tablet-decor" aria-hidden="true">
+        <span class="decor-btn"></span><span class="decor-btn"></span><span class="decor-btn"></span>
+      </div>
+    </aside>
+
+    <!-- ВНИЗУ: инвентарь с доступными кораблями -->
+    <section class="panel inventory" aria-label="Инвентарь кораблей">
+      <div class="inventory-side">
+        <h2><span class="side-icon">🎒</span> Инвентарь</h2>
+        <p>Корабли твоего флота</p>
+      </div>
+      <div id="shipPalette" class="ship-palette" role="group" aria-label="Корабли к расстановке"></div>
+      <div id="placementControls" class="placement-controls">
+        <div class="button-row">
+          <button type="button" id="rotateBtn" class="btn">↻ Поставить вертикально <kbd>R</kbd></button>
+          <button type="button" id="randomBtn" class="btn">🎲 Случайно</button>
+          <button type="button" id="undoBtn" class="btn">↩ Отменить</button>
+          <button type="button" id="resetBtn" class="btn">✕ Сбросить</button>
+          <button type="button" id="readyBtn" class="btn btn-primary" disabled>✓ Готов к бою!</button>
+        </div>
+        <p class="small-note">Корабли не касаются друг друга даже углами. Клик по поставленному кораблю убирает его.</p>
+      </div>
     </section>
   </main>
 

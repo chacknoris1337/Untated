@@ -296,6 +296,7 @@ function initGame() {
     palette: document.getElementById('shipPalette'),
     placementControls: document.getElementById('placementControls'),
     battleControls: document.getElementById('battleControls'),
+    tabletLocked: document.getElementById('tabletLocked'),
     rotateBtn: document.getElementById('rotateBtn'),
     randomBtn: document.getElementById('randomBtn'),
     resetBtn: document.getElementById('resetBtn'),
@@ -394,13 +395,37 @@ function initGame() {
   }
 
   /* ---------- Отрисовка полей ---------- */
+  // Положение клетки внутри корабля: для скругления носа/кормы корпуса
+  function shipSegment(ship, row, col) {
+    const idx = ship.cells.findIndex((c) => c.row === row && c.col === col);
+    const horizontal = ship.size === 1 || ship.cells[0].row === ship.cells[1].row;
+    let position = 'middle';
+    if (ship.size === 1) position = 'single';
+    else if (idx === 0) position = 'start';
+    else if (idx === ship.size - 1) position = 'end';
+    return { position, horizontal };
+  }
+
+  // Корабль виден игроку: свой всегда, вражеский — потопленный или после финала
+  function shipVisible(board, ship, isPlayerBoard) {
+    return !!ship && (isPlayerBoard || state.revealEnemy || isShipSunk(board, ship));
+  }
+
+  function hullHtml(ship, row, col) {
+    const seg = shipSegment(ship, row, col);
+    return `<span class="hull seg-${seg.position} ${seg.horizontal ? 'hull-h' : 'hull-v'}"><i></i></span>`;
+  }
+
   function cellClass(board, ship, row, col, isPlayerBoard) {
     const classes = ['cell'];
     const k = key(row, col);
     const isShot = board.shots.has(k);
 
-    if (isPlayerBoard && ship) classes.push('ship');
-    if (!isPlayerBoard && state.revealEnemy && ship) classes.push('ship');
+    if (shipVisible(board, ship, isPlayerBoard)) {
+      classes.push('ship');
+      const seg = shipSegment(ship, row, col);
+      classes.push('seg-' + seg.position, seg.horizontal ? 'hull-h' : 'hull-v');
+    }
     if (ship && isShot) classes.push(ship.sunk || isShipSunk(board, ship) ? 'sunk' : 'hit');
     if (isShot && !ship) classes.push('miss');
     return classes.join(' ');
@@ -408,11 +433,10 @@ function initGame() {
 
   function cellContent(board, ship, row, col, isPlayerBoard) {
     const isShot = board.shots.has(key(row, col));
-    if (ship && isShot) return '<span class="mark hit-mark">✕</span>';
-    if (isShot && !ship) return '<span class="mark miss-mark">•</span>';
-    // Во время расстановки показываем корабли игрока
-    if (isPlayerBoard && ship) return '<span class="ship-dot"></span>';
-    return '';
+    const hull = shipVisible(board, ship, isPlayerBoard) ? hullHtml(ship, row, col) : '';
+    if (ship && isShot) return hull + '<span class="mark hit-mark">✕</span>';
+    if (isShot && !ship) return '<span class="ripple"></span><span class="mark miss-mark">•</span>';
+    return hull;
   }
 
   function renderBoard(container, board, isPlayerBoard) {
@@ -448,14 +472,44 @@ function initGame() {
 
   function renderPalette() {
     els.palette.innerHTML = '';
+    const inBattle = state.phase !== 'placement';
     state.pending.forEach((p, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'ship-chip' + (p.ship ? ' placed' : '') + (idx === state.selectedPending && !p.ship ? ' selected' : '');
+
+      // Состояние корабля: при расстановке — «доступен/на поле»,
+      // в бою инвентарь показывает повреждения каждого корабля игрока.
+      let cls = 'ship-chip';
+      let stateText;
+      let hpHtml = '';
+      if (!p.ship) {
+        stateText = idx === state.selectedPending ? 'выбран — ставь на поле' : 'доступен';
+        if (idx === state.selectedPending) cls += ' selected';
+      } else if (!inBattle) {
+        cls += ' placed';
+        stateText = '✓ на поле';
+      } else {
+        const hits = shipHitCount(state.playerBoard, p.ship);
+        const percent = Math.round(((p.size - hits) / p.size) * 100);
+        hpHtml = `<span class="ship-hp"><i style="width:${percent}%"></i></span>`;
+        if (hits >= p.size) {
+          cls += ' sunk-ship';
+          stateText = 'потоплен';
+        } else if (hits > 0) {
+          cls += ' damaged';
+          stateText = `повреждён ${hits}/${p.size}`;
+        } else {
+          cls += ' placed';
+          stateText = `на плаву ${p.size}/${p.size}`;
+        }
+      }
+
+      btn.className = cls;
       btn.disabled = !!p.ship;
-      btn.title = p.ship ? 'Корабль уже поставлен' : 'Выбрать этот корабль';
+      btn.title = p.ship ? 'Корабль уже на поле' : 'Выбрать этот корабль';
+      const showVertical = !inBattle && !p.ship && state.orientation === 'vertical';
       const blocks = Array.from({ length: p.size }, () => '<span class="ship-block"></span>').join('');
-      btn.innerHTML = `<span class="ship-blocks ${state.orientation === 'vertical' ? 'vertical' : ''}">${blocks}</span><span class="ship-name">${SHIP_NAMES[p.size]}</span><span class="ship-state">${p.ship ? '✓ поставлен' : 'остался'}</span>`;
+      btn.innerHTML = `<span class="ship-blocks ${showVertical ? 'vertical' : ''}">${blocks}</span><span class="ship-name">${SHIP_NAMES[p.size]}</span><span class="ship-state">${stateText}</span>${hpHtml}`;
       btn.addEventListener('click', () => {
         if (p.ship) return;
         state.selectedPending = idx;
@@ -492,6 +546,7 @@ function initGame() {
     const placing = state.phase === 'placement';
     els.placementControls.classList.toggle('hidden', !placing);
     els.battleControls.classList.toggle('hidden', placing);
+    if (els.tabletLocked) els.tabletLocked.classList.toggle('hidden', !placing);
 
     els.rotateBtn.innerHTML = state.orientation === 'horizontal'
       ? '↻ Поставить вертикально <kbd>R</kbd>'
@@ -506,7 +561,7 @@ function initGame() {
         : 'Все корабли поставлены! Нажми «Готов к бою».';
     } else if (state.phase === 'battle') {
       els.hint.textContent = state.turn === 'player'
-        ? 'Кликни по полю противника или введи координату (например, В3) и нажми «Огонь!».'
+        ? 'Выбери клетку на планшете справа или введи координату (например, В3) и нажми «Огонь!».'
         : 'Противник целится…';
     }
 
