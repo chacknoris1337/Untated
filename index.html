@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Морской бой 8×8 — расставь корабли и потопи флот противника</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="game.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon" aria-hidden="true">⚓</span>
+      <div>
+        <h1>Морской бой</h1>
+        <p>Поле 8×8 · флот: 1×4, 2×3, 2×2, 3×1 · противник — компьютер</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <label class="sound-toggle">
+        <input type="checkbox" id="soundToggle" checked>
+        Звук выстрелов
+      </label>
+      <button type="button" id="newGameBtn" class="btn btn-ghost">↺ Новая игра</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="panel status-panel" aria-live="polite">
+      <div class="status-row">
+        <span id="turnBadge" class="turn-badge" data-turn="placement">Расстановка кораблей</span>
+        <p id="statusText" class="status-text">Расставь свои корабли.</p>
+      </div>
+      <p id="hintText" class="hint-text"></p>
+
+      <!-- Управление расстановкой -->
+      <div id="placementControls">
+        <div id="shipPalette" class="ship-palette" role="group" aria-label="Корабли к расстановке"></div>
+        <div class="button-row">
+          <button type="button" id="rotateBtn" class="btn">↻ Поставить вертикально <kbd>R</kbd></button>
+          <button type="button" id="randomBtn" class="btn">🎲 Случайно</button>
+          <button type="button" id="undoBtn" class="btn">↩ Отменить</button>
+          <button type="button" id="resetBtn" class="btn">✕ Сбросить поле</button>
+          <button type="button" id="readyBtn" class="btn btn-primary" disabled>✓ Готов к бою!</button>
+        </div>
+        <p class="small-note">Корабли нельзя ставить вплотную друг к другу — даже углами. Клик по поставленному кораблю убирает его с поля.</p>
+      </div>
+
+      <!-- Управление стрельбой по координатам -->
+      <div id="battleControls" class="hidden">
+        <form id="fireForm" class="fire-row" onsubmit="return false;">
+          <label for="coordInput">Координата выстрела:</label>
+          <input id="coordInput" type="text" inputmode="text" autocomplete="off" maxlength="4"
+                 placeholder="В3" aria-describedby="targetText">
+          <button type="submit" id="fireBtn" class="btn btn-danger" disabled>💥 Огонь!</button>
+        </form>
+        <p id="targetText" class="target-text">Цель: не выбрана</p>
+        <p class="small-note">Можно кликнуть по клетке поля противника — координата подставится сама. Попадание даёт ещё один выстрел.</p>
+      </div>
+    </section>
+
+    <section class="boards" aria-label="Поля боя">
+      <article class="board-card">
+        <header class="board-head">
+          <h2>🚢 Твой флот</h2>
+          <p id="playerStats">Попадания по тебе: 0/17</p>
+        </header>
+        <div id="playerBoard" class="board" aria-label="Твоё поле"></div>
+      </article>
+
+      <article class="board-card">
+        <header class="board-head">
+          <h2>🎯 Флот противника</h2>
+          <p id="enemyStats">Твои попадания: 0/17</p>
+        </header>
+        <div id="enemyBoard" class="board" aria-label="Поле противника"></div>
+      </article>
+    </section>
+
+    <section class="panel log-panel">
+      <h2>Журнал боя</h2>
+      <ul id="logList" class="log-list"></ul>
+      <details class="rules">
+        <summary>Правила коротко</summary>
+        <ul>
+          <li>Поле каждого игрока — 8×8, координаты: буквы А–З и цифры 1–8.</li>
+          <li>Флот: один корабль на 4 клетки, два на 3, два на 2 и три по одной клетке.</li>
+          <li>Корабли располагаются горизонтально или вертикально и не касаются друг друга, даже углами.</li>
+          <li>Стреляйте по очереди по координатам. Промах передаёт ход, попадание — ещё выстрел.</li>
+          <li>Когда корабль потоплен, клетки вокруг него открываются автоматически.</li>
+          <li>Побеждает тот, кто первым потопит все 8 кораблей противника.</li>
+        </ul>
+      </details>
+    </section>
+  </main>
+
+  <footer class="footer">Морской бой на чистом JavaScript · без сборщиков и внешних библиотек</footer>
+
+  <!-- Финал игры -->
+  <div id="resultModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="resultTitle">
+    <div class="modal-card">
+      <h2 id="resultTitle">Победа!</h2>
+      <p id="resultText"></p>
+      <button type="button" id="modalRestartBtn" class="btn btn-primary">Играть снова</button>
+    </div>
+  </div>
+</body>
+</html>
